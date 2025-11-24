@@ -1,0 +1,901 @@
+                                                                                                                                                   1
+
+
+
+
+              Adaptive Graph Construction Learning for
+                Automotive Radar Object Detection
+         Xiuping Li,Xiyan Sun, Member, IEEE,Jingjing Li, Member, IEEE,Yuanfa Ji, Member, IEEE,Mou Ma
+
+
+
+
+   Abstract—Millimeter-wave automotive radar is essential for                    sensing modalities, with AGCL-enhanced Point-GNN achieving
+autonomous driving due to its robustness under adverse weather                   gains particularly on challenging detection cases. Ablation studies
+conditions such as fog, rain, snow, and darkness. However, radar                 confirm the benefit of incorporating velocity and RCS features
+point clouds are inherently sparse, noisy, and of low resolution,                in graph learning, with the combination of spatial, velocity,
+making object detection challenging. Graph Neural Networks                       and RCS features yielding optimal performance. The proposed
+(GNNs) show promise for radar point cloud processing. However,                   AGCL framework provides a general, computationally efficient
+conventional approaches rely on static, heuristic graph construc-                approach for point cloud graph construction that complements
+tions such as fixed k-nearest neighbors. These methods fail to fully             existing methods while offering improved detection accuracy in
+leverage radar’s unique features like Doppler velocity and Radar                 autonomous driving applications.
+Cross-Section (RCS). An Adaptive Graph Construction Learn-
+ing (AGCL) method is proposed that adaptively learns graph                         Index Terms—Object detection, automotive radar, point cloud,
+connectivity from radar point cloud features. This approach                      graph neural network, graph learning.
+creates a learned graph structure that enhances radar point cloud
+representation. An optimization problem is formulated to learn
+a Mahalanobis distance metric by minimizing a graph Laplacian                                           I. I NTRODUCTION
+regularizer. The method encourages feature-similar points to con-
+                                                                                       UTOMOTIVE perception systems are crucial for au-
+nect while suppressing connections between dissimilar points. An
+efficient block-wise optimization strategy is designed to operate
+on training point clouds, making the approach scalable. The
+                                                                                 A     tonomous driving, with millimeter-wave radar emerging
+                                                                                 as a vital sensor due to its exceptional robustness under
+learned feature graph is then integrated into GNNs for object de-                adverse environmental conditions such as fog, rain, snow, and
+tection, serving as weighted attention coefficients in message pass-             darkness [1], [2]. Camera systems require sufficient illumi-
+ing without requiring backbone modifications. Experiments on
+the RadarScenes automotive radar dataset demonstrate that the
+                                                                                 nation while LiDAR systems are constrained by attenuation
+proposed method consistently improves detection performance                      in adverse weather. In contrast, radar sensors provide reliable
+over the state-of-the-art RadarGNN baseline. Validation on the                   range and velocity measurements with minimal environmental
+KITTI LiDAR dataset shows the approach generalizes across                        interference [3]. Despite these advantages, radar-based percep-
+                                                                                 tion systems significantly lag behind camera and LiDAR coun-
+    This work was supported in part by the Guangxi Science and Technol-          terparts in detection performance [4], [5]. This performance
+ogy Department Project under Grant AB23026120; the Nanning Scientific            gap stems from intrinsic limitations of radar point clouds:
+Research and Technology Development Project under Grant 20231029; the
+Guangxi Science and Technology Base and Talent Special Project: Re-              they are extremely sparse, exhibit high noise and clutter,
+search and Application of Key Technologies for Precise Navigation (Gui           and offer limited spatial resolution and accuracy [2], [6].
+Ke AD25069103); the Natural Science Foundation of Guangxi under Grant            These characteristics make direct application of conventional
+2025GXNSFBA069410; and the Basic Research Capabilities Enhancement
+Project for Young and Middle-aged Teachers in Guangxi’s Universities under       3D object detection algorithms to radar data challenging and
+Grant 2025KY0243. (Xiuping Li is the first author. Corresponding author:         ineffective.
+Xiyan Sun.)                                                                         Fig. 1 illustrates the characteristics of automotive radar
+    Xiuping Li is with the Information and Communication School, Guilin
+University of Electronic Technology, Guilin 541004, China; and the Guangxi       data in real-world scenarios using an example from the
+Key Laboratory of Precision Navigation Technology and Application,               RadarScenes dataset. Fig. 1a shows the camera view with
+Guilin University of Electronic Technology, Guilin 541004, China (e-mail:        anonymized road users, providing visual context for the scene.
+lxp863@gmail.com).
+    Xiyan Sun is with the Guangxi Key Laboratory of Precision Navigation         Fig. 1b displays the corresponding radar bird’s eye view rep-
+Technology and Application, Guilin University of Electronic Technology,          resentation, where colored points indicate ground truth labels
+Guilin 541004, China; the Information and Communication School, Guilin           of different objects in the environment. This example high-
+University of Electronic Technology, Guilin 541004, China; the National
+& Local Joint Engineering Research Center of Satellite Navigation Posi-          lights the inherent characteristics of radar point clouds—they
+tioning and Location Service, Guilin 541004, China; and GUET–Nanning             are typically sparse and exhibit noise, yet contain valuable
+E-Tech Research Institute Co., Ltd., Nanning 530031, China (e-mail:              information about the surrounding objects. These properties
+sunxiyan1@163.com).
+    Jingjing Li and Yuanfa Ji are with the Guangxi Key Laboratory of Precision   motivate the proposed Adaptive Graph Construction Learning
+Navigation Technology and Application, Guilin University of Electronic           (AGCL) approach, which aims to enhance radar-based percep-
+Technology, Guilin 541004, China; the Information and Communication              tion by learning more effective point cloud representations.
+School, Guilin University of Electronic Technology, Guilin 541004, China;
+and the National & Local Joint Engineering Research Center of Satellite             Graph Neural Networks (GNNs) have emerged as a promis-
+Navigation Positioning Location Service, Guilin 541004, China (e-mail:           ing approach for processing unstructured point cloud data
+lijingjing@guet.edu.cn; jiyuanfa@163.com).                                       by representing points as graph nodes and learning features
+    Mou Ma is with the Information and Communication School, Guilin
+University of Electronic Technology, Guilin 541004, China (e-mail:               through message passing between connected points [8], [9].
+22021201011@mails.guet.edu.cn).                                                  GNN-based models can naturally encode interactions between
+                                                                                                                                              2
+
+
+
+
+                      (a) Example scene                                           (b) Radar Bird’s-Eye View(BEV) point cloud
+Fig. 1. Scenario from the RadarScenes dataset [7]: (a) Camera image with personally identifiable information anonymized in compliance with GDPR
+requirements; (b) Corresponding bird’s-eye view representation of the radar point cloud with colored points indicating ground truth labels.
+
+
+
+radar detections, which is crucial for identifying extended              learned graph can substantially improve restoration quality.
+objects comprised of multiple reflections [10]. Point-GNN was            Additionally, research in graph signal processing (GSP) has
+introduced by Shi and Rajkumar [11] as a GNN for 3D object               established theoretical frameworks for learning optimal graph
+detection on LiDAR point clouds, achieving state-of-the-art              structures from data [18]–[20]. However, these frameworks
+accuracy on the KITTI benchmark using only point cloud                   have not been widely applied to radar perception.
+data. This approach constructs a fixed radius neighborhood                  Recent advances in graph learning for point clouds have
+graph connecting nearby points and applies graph convolu-                demonstrated that adaptive graph structures can significantly
+tions to aggregate features. RadarGNN was proposed more                  improve performance in various downstream tasks. Huang et
+recently [3] for radar-based detection and segmentation, using           al. [21] provided theoretical insights into how GNNs benefit
+a pre-defined neighborhood graph where each point connects               from structural information from a feature learning perspec-
+to its k-nearest neighbor (k-NN) to propagate point and point-           tive, showing that graph convolution significantly augments
+pair features.                                                           the benign overfitting regime over traditional convolutional
+   However, these approaches share a critical limitation: they           networks. Isufi et al. [22] presented a comprehensive overview
+rely on static graph structures where connectivity is determined         of graph filters for signal processing and machine learning,
+by simple heuristics such as spatial proximity and remains               highlighting how these can be extended into filter banks and
+fixed throughout training and inference [12], [13]. The use of           GNNs to enhance representational power. Sohail et al. [23]
+a fixed k-NN or radius graph presents several drawbacks, es-             offered a comprehensive survey on advancing 3D point cloud
+pecially for sparse radar data. First, a static graph may connect        understanding through deep transfer learning, covering various
+points that are spatially close but belong to different objects.         applications including object detection, semantic labeling, and
+Additionally, such graphs may fail to connect points that are            segmentation. These recent works emphasize the importance
+slightly farther in distance but actually related, such as points        of adapting graph structures to better match the underlying
+on large objects or moving objects with distinctive velocity             data characteristics.
+patterns [14]. The optimal graph connectivity likely varies                 These limitations motivate a scalable, unified framework
+for different scenes, object types, and sensor characteristics,          for point-cloud graph learning that can be integrated into
+suggesting that a one-size-fits-all heuristic is fundamentally           GNN-based radar detection systems. We seek an approach
+suboptimal [15].                                                         that adaptively constructs the radar point cloud graph using
+   Some prior works have explored dynamic graph construc-                point attributes such as position and velocity to more faithfully
+tion methods. Wang et al. [16] recompute k-NN graphs in                  represent true object structures in the graph [22], [24].
+feature space at each layer of a dynamic graph CNN (DGCNN)                  Accordingly, AGCL for radar graph construction is pro-
+for point cloud classification, allowing the graph to evolve             posed in this paper. The key idea is to make graph edges
+as point features change. This improves flexibility. However,            feature-dependent and learnable, rather than purely distance-
+the neighbor selection is still based on a fixed number of               based and static. Each radar detection provides a feature
+nearest neighbors and not directly learned from training sig-            vector including spatial coordinates, Doppler velocity, and
+nals. Another approach by Hu et al. [17] introduced Feature              Radar Cross-Section (RCS), and we design a learnable sim-
+Graph Learning (FGL) in a graph signal processing context,               ilarity metric that determines how likely two points should
+optimally learning a graph from node features by optimizing              be connected in the graph based on the difference between
+a graph Laplacian regularizer. Their method learns a Maha-               their feature vectors. An optimization problem is formulated
+lanobis distance metric that determines edge weights and was             that learns this feature similarity metric by minimizing a loss
+applied to tasks like point cloud denoising, showing that a              that penalizes connecting points with dissimilar features [25],
+                                                                                                                                          3
+
+
+
+[26]. The learned metric effectively yields a weighted adja-         agnostic and can serve as a unified graph learning module for
+cency matrix for the point cloud, emphasizing connections            various point cloud processing tasks, representing a significant
+between feature-similar points such as points with similar           step toward more adaptive and intelligent processing of point
+motion or reflectivity that likely belong to the same object and     cloud data for autonomous driving applications.
+de-emphasizing or breaking connections between dissimilar               The notation used throughout this paper is summarized in
+points such as clutter or different objects. This adaptive graph     Table I.
+is then used by a GNN to perform object detection.
+   The approach can be viewed as introducing a trainable graph                                  TABLE I
+                                                                                         M ATHEMATICAL N OTATION
+construction module into the detection pipeline . Importantly,
+it represents a generic strategy demonstrated in two different             Symbol        Definition
+settings: an automotive radar dataset and a LiDAR-based                    G = (V, E)    Graph with vertices V and edges E
+                                                                           M             Mahalanobis distance matrix
+dataset with two different GNN backbones (RadarGNN [3] and                 N             Number of nodes
+Point-GNN [11]). In both cases, replacing or augmenting the                W             Weighted adjacency matrix
+static graph with the feature-learned graph yields improved de-            L             Graph Laplacian matrix
+                                                                           fi            Feature vector of node i
+tection performance. In contrast to fully end-to-end approaches            wij           Edge weight between nodes i and j
+that implicitly learn graph structures through attention mecha-            k             Number of nearest neighbors
+nisms [27], the proposed method offers interpretability in the             η             Learning rate
+                                                                           λ             Regularization coefficient
+learned feature relationships while maintaining computational              σ             Activation function
+efficiency [28], [29].                                                     d             Feature dimension
+   The contributions of this work are summarized as follows:               δ ij          Feature difference fi − fj
+                                                                           L             Loss function
+  •   A novel adaptive graph construction method for point                 N (i)         Neighborhood of node i
+                                                                           E0            Initial edge candidate set
+      cloud data is proposed, termed AGCL, which learns a                    (l)
+                                                                           hi            Hidden state of node i at layer l
+      feature similarity metric (Mahalanobis distance matrix)              W(l) , U(l)   Learnable transformation matrices at layer l
+      to determine graph connectivity. This allows the graph               D             Degree matrix
+      structure to be tuned to the data characteristics, address-          Id            d-dimensional identity matrix
+                                                                           α             Residual connection parameter
+      ing the limitations of static k-NN or radius graphs.                 di            Weighted degree of node i
+  •   The learned feature graph is integrated into GNN ar-                 Rsmooth       Local smoothness regularizer
+      chitectures for 3D object detection. The integration of              ti            Timestamp of node i
+                                                                           Pi            Point cloud frame i
+      learned edge weights into message passing is demon-                  A             Matrix for ensuring positive semi-definiteness
+      strated as attention coefficients or edge features without
+      modifying the backbone network. This is shown on two
+      representative backbones—RadarGNN (radar) and Point-
+      GNN (LiDAR).                                                                        II. R ELATED W ORK
+  •   Through extensive experiments,it is shown that AGCL-           A. Point Cloud Graph Construction: k-NN and Radius Graphs
+      enhanced graphs consistently improve object detection             Graph construction from point cloud data is typically ac-
+      mean average precision (mAP) and per-class accuracy on         complished through spatial proximity-based edge definitions.
+      the RadarScenes dataset for radar-based detection and the      The two most common strategies are k-NN graphs and radius
+      KITTI dataset for LiDAR-based detection. The impact on         (distance threshold) graphs [12], [14]. In k-NN graphs, each
+      different object categories is analyzed and ablation studies   point is connected to its k closest neighbors in Euclidean
+      on the choice of features for graph learning are provided.     space, ensuring uniform neighborhood sizes that facilitate
+      The computational overhead is also discussed, showing          balanced computation in GNNs [30], [31]. Radius graphs con-
+      that the proposed method adds only a small number of           nect all points within a specified distance threshold, allowing
+      parameters and minimal runtime cost, making it feasible        variable neighborhood sizes based on local point density [11],
+      for real-time usage.                                           [32].
+   Traditional graph construction methods rely on predefined            Point-GNN [11] employs a fixed radius-neighborhood graph
+heuristics, including k-NN and fixed-radius neighborhoods,           that functions similarly to a k-NN graph where k depends on
+which may not capture the optimal connectivity patterns for          local point density. DGCNN [16] constructs k-NN graphs in
+specific tasks or data modalities. These fixed approaches            feature space and dynamically updates them at each network
+often fail to adapt to the diverse characteristics of different      layer, enabling graph structure evolution as features are re-
+point cloud datasets and task requirements. To address this          fined. Such static or heuristic-based graphs have been widely
+limitation, an adaptive approach is proposed that learns task-       adopted in point cloud learning tasks, including segmentation
+specific and data-driven graph structures to better represent the    and classification, due to their simplicity and the guarantee
+underlying geometric and semantic relationships in point cloud       that only spatially proximate points are connected [33], [34].
+data. This learned connectivity is expected to enable more              However, static graphs exhibit inherent limitations. K-NN
+effective information propagation in GNNs, potentially leading       graphs with small k may miss relevant connections for points
+to improved performance across diverse point cloud processing        on large or sparse objects, while large k increases the risk
+tasks. The proposed framework is designed to be sensor-              of connecting unrelated noise points or different objects [13],
+                                                                                                                                    4
+
+
+
+[35]. Radius graphs similarly require careful radius tuning:        point cloud augmented with Doppler velocity and RCS fea-
+insufficient radius misses connections, while excessive ra-         tures. The method uses a single large graph per radar frame,
+dius introduces spurious edges. Moreover, these methods             where each detection serves as a node. Edges are formed
+typically consider only spatial coordinates, neglecting other       by k-NN in the BEV; specifically, each point connects to
+point attributes such as motion vectors, reflectivity values,       its 20 nearest neighbors in RadarGNN’s implementation.
+and temporal information [36], [37]. In radar applications,         RadarGNN also incorporates point-pair features (such as
+points possess additional attributes like Doppler velocity and      relative distance, angle difference, and velocity difference)
+RCS (reflectivity), which remain unutilized in purely spatial       on edges and introduces rotation/translation-invariant coor-
+graph construction. This limitation motivates approaches that       dinate representations to improve generalization. With these
+adapt connectivity based on multi-modal feature information         enhancements, RadarGNN achieved state-of-the-art results on
+including kinematic and reflectivity attributes [38], [39].         the RadarScenes dataset—surpassing non-GNN baselines like
+   Recent research has explored more sophisticated graph            PointPillars [43] and YOLOv3 [44]. Svenningsson et al. [4]
+construction methods. Kazi et al. [15] proposed a Differen-         adapted Point-GNN for radar point clouds (Radar-PointGNN),
+tiable Graph Module (DGM) that predicts edge probabilities          while Meyer et al. [5] explored graph convolutional networks
+optimal for downstream tasks, though their approach differs         for 3D object detection directly on raw radar tensor data rather
+from ours by being fully end-to-end rather than incorporat-         than pre-extracted point clouds.
+ing domain knowledge through feature selection. Tamaru et              Hybrid approaches have also been developed that combine
+al. [14] introduced a method to optimize k in k-NN graphs           grid (voxel) and graph representations or use dynamic graphs.
+from a graph learning perspective, demonstrating that adaptive      Wang et al. [16] (DGCNN) dynamically update graphs based
+neighborhood sizes improve performance for tasks like point         on learned feature embeddings at each layer. This introduces
+cloud denoising.                                                    adaptability, but the mechanism (k-NN in feature space) is im-
+                                                                    plicit and can be unstable without careful tuning. Li et al. [45]
+                                                                    developed DeepGCNs, which incorporate residual/dense con-
+B. Graph Neural Networks for Point Clouds
+                                                                    nections and dilated convolutions to enable training deeper
+   GNNs have emerged as computational frameworks for pro-           GNN architectures for point cloud processing, though they
+cessing point cloud data, offering direct processing capabilities   still rely on static graph construction. In contrast to these
+for irregular structure and permutation invariance [8], [9].Un-     approaches, our work explicitly learns a metric for graph
+like voxel-based or projection-based methods that transform         connections in a stable offline training stage, which is then
+point clouds into regular structures, GNNs operate directly         fixed during GNN training.
+on point sets by treating them as graph nodes and encoding
+relationships through edges [40], [41].
+                                                                    C. Feature Graph Learning and Graph Signal Processing
+   Graph-based detection models: Several works have ap-
+plied GNNs to point cloud object detection. Point-GNN by               The proposed method builds upon concepts from feature-
+Shi and Rajkumar [11] was among the first, forming graphs           driven graph learning and graph signal processing (GSP),
+from LiDAR point clouds with edges connecting nearby points         which provide mathematical frameworks for analyzing signals
+and performing message passing for object classification and        on irregular domains represented as graphs [18], [20]. GSP
+localization. The method introduced an auto-registration mech-      generalizes traditional signal processing to signals defined
+anism to handle translation variance and box merging post-          on graphs, enabling operations like filtering, transforms, and
+processing for final detections. Point-GNN achieved state-of-       sampling for data on complex topologies [24], [46].
+the-art results on KITTI 3D detection, with high Average               FGL represents a subset of graph learning approaches where
+Precision (AP) for cars, pedestrians, and cyclists using only       graph structure is inferred from node features [13], [17]. Hu
+point cloud input. Crucially, its graph structure was determined    et al. [17] formulated an optimization problem to learn graphs
+by a fixed neighborhood.                                            from node features by minimizing a graph Laplacian-based
+   Chen et al. [35] proposed a hierarchical graph network           energy. In their problem setting, they assumed availability of
+(HGNN) for 3D object detection on point clouds. Their               node feature vectors {fi } (for point clouds, fi could include
+approach builds hierarchical graph representations to capture       coordinates and other attributes) and possibly a signal z on
+both local geometric structures and global semantic informa-        nodes (e.g., noisy values to be smoothed). They sought a graph
+tion. Similarly, Feng et al. [36] introduced a relation graph       (through its Laplacian or equivalently adjacency weights) that
+network that explicitly models object-object relationships to       makes z smooth on the graph. The core of their method
+improve detection accuracy. Wang and Solomon [42] extended          involves learning a Mahalanobis distance matrix M (positive
+DGCNN for 3D object detection, using dynamic graph up-              semi-definite) used to compute similarities between node fea-
+dating to adaptively capture local structures. These methods        tures [47], [48]. The edge weight between nodes i and j is
+underscore the effectiveness of graph representations, but          defined as:
+do not explicitly learn the graph structure itself from point                     wij = exp −(fi − fj )⊤ M(fi − fj ) .
+                                                                                                                     
+                                                                                                                                (1)
+features.
+   For radar data, RadarGNN [3] is a recent model designed          which is high if fi and fj are similar under the learned metric
+for automotive radar point clouds—each frame aggregates             M. They optimize M P     by minimizing the Graph Laplacian
+multiple chirp sweeps to form a Radar Bird’s-Eye View(BEV)          Regularizer zT Lz = 12 i,j wij (zi − zj )2 plus regularization
+                                                                                                                                   5
+
+
+
+terms [19], [22]. Their algorithm encourages connected nodes          Point-based methods process point clouds directly without
+(with large wij ) to have similar signal values and adjusts M      conversion to regular grids. PointRCNN [54] introduced a two-
+accordingly. They solve this via alternating optimization (opti-   stage approach that generates 3D proposals directly from point
+mizing diagonal and off-diagonal entries of M separately) with     clouds and then refines them. PV-RCNN [55] combined point-
+constraints to maintain M ⪰ 0, employing techniques like the       based and voxel-based approaches to leverage the advantages
+Gershgorin circle theorem to enforce positive definiteness.        of both representations. These methods have demonstrated
+   Dong et al. [12] provided a comprehensive review of graph       superior performance on benchmarks like KITTI [49], but
+learning methods from a signal representation perspective,         typically rely on static graph construction or feature extraction
+highlighting different approaches for inferring graph struc-       mechanisms that do not adapt to the specific characteristics of
+ture from data. They categorized methods into statistical ap-      the input data.
+proaches (based on probabilistic graphical models), distance-         For radar-based detection, recent research has begun ex-
+based approaches, and graph signal processing-based ap-            ploring deep learning approaches, but challenges remain due
+proaches. Giannakis et al. [25] explored topology identification   to the sparse and noisy nature of radar point clouds [2],
+and learning over graphs, accounting for nonlinearities and        [6]. Traditional radar processing uses clustering or region-
+dynamics, which relates to our goal of capturing point cloud       growing algorithms to group points and form object detec-
+object structures through graph learning.                          tions. Learning-based methods are still in their early stages,
+   In the context of point clouds, Hu et al. [17], [32] applied    with approaches like RadarGNN [3] and Radar-PointGNN [4]
+FGL to point cloud denoising and achieved state-of-the-art         demonstrating the potential of graph-based methods. However,
+results. Their work demonstrated that learned graph structures     these approaches use fixed graph construction methods that
+better preserve fine details and geometrical features compared     do not fully leverage the rich feature information available in
+to fixed graphs. Cai et al. [38] proposed a superpixel dis-        radar data, such as Doppler velocity and RCS.
+tributed algorithm based on graph signal processing for large-        Our work bridges this gap by introducing a feature-driven
+scale hyperspectral image restoration, showing how learning        graph learning approach specifically designed for radar point
+local graph structures can improve performance while reducing      cloud processing. By learning an adaptive graph structure
+computational complexity.                                          that incorporates both spatial and feature information, more
+   Our approach adapts these FGL concepts to be more scal-         effective message passing in GNN is enabled, leading to
+able and applicable in an end-to-end detection pipeline. We use    improved detection performance on radar data. This approach
+a similar weight definition and a Laplacian-based objective, but   is complementary to existing point-based detection methods
+introduce simplifications and approximations (such as block-       and can be integrated with various GNN architectures.
+wise optimization) to handle large graphs, and then integrate
+the learned graph weights into modern GNN detectors.
+                                                                          III. P ROPOSED M ETHOD : A DAPTIVE G RAPH
+D. 3D Object Detection with Point Clouds                                           C ONSTRUCTION L EARNING
+   The field of 3D object detection has seen significant ad-          This section presents the AGCL framework for adaptive
+vances in recent years, with point clouds serving as a pri-        radar point cloud graph construction, inspired by FGL con-
+mary data source for accurate spatial perception [49], [50].       cepts from graph signal processing [17]. We first formalize
+Early approaches typically converted point clouds to regular       the graph representation and node features, then introduce
+representations like voxel grids [51] or BEV projections [52]      our feature similarity metric and corresponding edge weight-
+to facilitate processing with convolutional neural networks.       ing mechanism. Subsequently, the optimization objective for
+VoxelNet [51] pioneered end-to-end learning for 3D object          learning the graph structure is developed and how the learned
+detection from point clouds using a 3D voxel representation        graph enhances GNN-based object detection is detailed. Fig. 2
+and a region proposal network. PointPillars [43] further ad-       provides an overview of the proposed framework.
+vanced real-time 3D detection by carving point clouds into
+vertical ”pillars” and applying a lightweight PointNet encoder     A. Graph Representation and Feature Encoding
+followed by 2D convolutions, achieving over 60 Hz inference
+with competitive accuracy on KITTI. Meanwhile, 3DSSD [52]            A radar point cloud frame is represented as a graph G =
+proposed a single-stage detection framework operating directly     (V, E), where each node i ∈ V corresponds to a radar
+on point clouds.                                                   detection point, and edges E denote relationships between
+   Multi-modal fusion approaches have also been explored to        points. Each node is associated with a feature vector fi ∈ Rd
+combine point cloud data with RGB images. MV3D [53]                that encodes its measured attributes.
+proposed a multi-view 3D network that fuses features from            For automotive radar applications, fi is constructed using
+LiDAR bird’s eye view, LiDAR front view, and RGB images.           the following measurements:
+AVOD [39] used an aggregate view object detection network            • 2D spatial coordinates (xi , yi ) in the bird’s-eye view.
+that fuses LiDAR point clouds and RGB images to generate             • 2D velocity vector (vx,i , vy,i ) obtained via Doppler mea-
+features shared by a region proposal network and a detector             surements.
+network. However, these fusion approaches typically rely on          • RCS value indicating reflectivity.
+the availability of high-quality camera data, which may not be       • Temporal information ti (timestamp or frame index when
+reliable in adverse weather conditions.                                 combining multiple sweeps).
+                                                                                                                                                            6
+                   Feature Graph Learning for Adaptive Radar Graph Construction
+
+       Input Point Cloud                        Adaptive Graph Construction Learning (AGCL)
+    Radar/LiDAR detections
+                                                                  Feature Extraction
+       (𝑥, 𝑦, 𝑣, RCS, . . .)
+                                                            𝑓𝑖 = [𝑥𝑖 , 𝑦𝑖 , 𝑣 𝑥,𝑖 , 𝑣 𝑦,𝑖 , RCS𝑖 , 𝑡𝑖 ]
+
+
+
+          Initial Graph
+                                                                    Similarity Metric
+      𝑘-NN or radius graph
+                                                                  𝑤 𝑖 𝑗 = exp(−𝛿𝑖𝑇𝑗 M𝛿𝑖 𝑗 )                                   Detection Results
+                                                                                                                           Bounding boxes classes
+
+
+    Feature Graph Example
+                                                              Graph Optimization
+                                                                 Í
+                                                        𝐿(M) = 12 𝑤 𝑖 𝑗 || 𝑓𝑖 − 𝑓 𝑗 || 2 + 𝜆||M|| 2𝐹
+                                                            Block-wise mini-graph updates
+  Edge thickness = weight 𝑤 𝑖 𝑗
+
+
+
+                                                                    GNN Integration                                            Detection Network
+
+                                                             Weighted Message Passing
+                                                                                                                                GNN Backbone
+                                                                 ℎ𝑖(𝑙+1)  = 𝜎(W (𝑙) ℎ𝑖(𝑙) +
+                                                                  Í
+                                                                    𝑗 ∈ 𝑁 (𝑖) 𝑤 𝑖 𝑗 U ℎ )
+                                                                                     (𝑙) (𝑙)
+                                                                                                                                 Detection Head
+
+
+
+Fig. 2. Overview of the AGCL framework. The pipeline takes a radar/LiDAR point cloud as input, constructs an initial graph (k-NN or radius-based), applies
+AGCL to learn feature-weighted connectivity, and integrates the resulting adaptive graph with a GNN for object detection. The AGCL module consists of
+three key components: feature extraction, similarity metric learning using a Mahalanobis distance matrix, and graph optimization via Laplacian regularization.
+
+
+
+   Thus, fi = [xi , yi , vx,i , vy,i , RCSi , ti ] forms a compre- i and j under metric M is then defined as:
+hensive descriptor that captures both spatial and kinematic Figure 1: diagram
+characteristics. These features provide valuable cues for deter-                            dij (M) = δ ⊤  ij Mδ ij                  (2)
+mining whether points belong to the same physical object—for 1 This generalizes the standard Euclidean distance (which
+instance, points from the same vehicle typically exhibit similar corresponds to M = I) by learning feature-specific weightings
+velocity profiles and temporal coherence.                             and correlations. The edge weight between nodes i and j is
+   For LiDAR point clouds (as in the KITTI experiments), the then defined as:
+feature vector is adapted to include 3D spatial coordinates
+(x, y, z) and intensity values, as velocity information may                            wij (M) = exp(−δ ⊤      ij Mδ ij )            (3)
+not be directly available. The framework remains applicable,
+though the most significant improvements are observed when               This weight function wij (M) ∈ (0, 1] decays exponentially
+informative features beyond spatial coordinates are present.          with  the Mahalanobis distance between feature vectors. When
+                                                                      fi and fj are similar (small δ ij ), wij ≈ 1, indicating a strong
+                                                                      connection. Conversely, if the features differ significantly in
+B. Learnable Feature Similarity Metric                                dimensions emphasized by M, the weight approaches zero,
+   The core innovation of the approach lies in learning an adap- effectively disconnecting dissimilar points. The positive semi-
+tive feature similarity metric that determines the connectivity definiteness of M ensures that distances remain non-negative
+strength between radar points. A trainable symmetric positive and weights are well-behaved.
+semi-definite matrix M ∈ Rd×d , M ⪰ 0, is introduced, that               To manage computational complexity, a sparsity constraint
+defines a Mahalanobis distance over the feature space.                is imposed by considering edge weights only for point pairs
+   Given two node feature vectors fi and fj , we denote their within a spatial neighborhood. Specifically, an initial edge
+difference as δ ij = fi −fj . The feature distance between nodes candidate set E0 obtained via k-NN search in Euclidean space
+                                                                                                                                                   7
+
+
+
+or fixed radius thresholding is defined. For radar point clouds,                    where ∥ · ∥F denotes the Frobenius norm, and λ > 0 is a
+k = 20 is used following RadarGNN [3], while for LiDAR                              regularization coefficient.
+data, a radius threshold of 4 m for cars and 1.6 m for                                 The first term in Eq. (7) is a graph Laplacian regularizer
+Pedestrians/Cyclists is employed as in Point-GNN [11]. This                         on the feature vectors themselves. For each potential edge
+approach significantly reduces computational requirements                           (i, j) ∈ E0 , it multiplies the weight wij (M) with the squared
+while preserving the locality property essential for object                         Euclidean distance between the feature vectors ∥fi −fj ∥2 . This
+detection.                                                                          formulation encourages the following behavior:
+                                                                                                                                                  2
+                                                                                       • For points with dissimilar features (large ∥fi − fj ∥ ),
+
+C. Local Smoothness and Feature Fusion                                                    the objective is minimized by reducing wij , effectively
+                                                                                          disconnecting them.
+   The graph construction is guided by the principle of local                                                                                 2
+                                                                                       • For points with similar features (small ∥fi − fj ∥ ), the
+smoothness—the notion that points belonging to the same
+                                                                                          contribution to the objective is already small, but can be
+physical object should exhibit similar features and form
+                                                                                          further reduced by increasing wij .
+strongly connected subgraphs. Formally, this smoothness prop-
+erty can be expressed through the graph Laplacian regularizer:                         The regularization term λ∥M∥2F prevents M from growing
+                                                                                    arbitrarily large and encourages a parsimonious solution. This
+                                X                                                   controls the model complexity and prevents overfitting to
+   Rsmooth ({fi }) =      1
+                          2             wij ∥fi − fj ∥22                            spurious correlations in the data.
+                              (i,j)∈E
+
+                          |V |                                                (4)
+                          X                             X                           E. Block-wise Optimization Strategy
+                     =           fi⊤ (di Id ) fi   −             wij fi⊤ fj
+                          i=1                          (i,j)∈E
+                                                                                       To efficiently optimize Eq. (7) for large point clouds,
+                    P                                                               a block-wise optimization strategy is adopted. Rather than
+   where di =         j:(i,j)∈E wij is the weighted degree of                       computing the objective over all possible edges in a frame
+node i, and the second expression corresponds to f ⊤ Lf when                        (which could number in the thousands for dense point clouds),
+L = D − W is the graph Laplacian. When Rsmooth is small,                            we sample smaller subgraphs and optimize locally.
+feature differences between connected nodes are minimized,                             Specifically, multiple subgraphs of manageable size are
+reinforcing the local smoothness property.                                          randomly extracted from the training dataset and mini-batch
+   This smoothness principle enables effective feature fusion                       gradient descent on M is performed. For each subgraph, the
+across neighboring points. For each node i, features from its                       edge weights wij and corresponding loss contribution are
+k-NN N (i) can be aggregated using the learned edge weights:                        computed, then the gradient ∇M L is accumulated.
+                              1       X                                                The gradient of Eq. (7) with respect to M can be derived
+                fi′ = P                    wij fj         (5)                       as:
+                          j∈N (i) wij       j∈N (i)                                                1 X
+                                                                                      ∇M L = −              wij (M) ∥fi − fj ∥2 δ ij δ ⊤
+                                                                                                                                       ij + 2λM (8)
+   In practice, a residual connection is often retained to pre-                                    2
+                                                                                                   (i,j)∈E0
+serve the original node’s information:
+                            P                                                         M is updated using gradient descent:
+         ′                    j∈N (i) wij fj
+        fi = α fi + (1 − α) P                 α ∈ [0, 1]    (6)                                          M ← M − η ∇M L                          (9)
+                               j∈N (i) wij
+
+   This weighted feature fusion mechanism effectively im-                           where η is the step size. After each update, M is pro-
+plements a graph-based smoothing filter that respects object                        jected onto the positive semi-definite cone to maintain the
+boundaries—points with similar features (likely from the same                       constraint M ⪰ 0. This projection can be performed via
+object) strongly influence each other, while dissimilar points                      eigendecomposition (setting negative eigenvalues to zero) or
+(from different objects or background) have minimal impact                          by parametrizing M = A⊤ A with lower-triangular A to
+despite spatial proximity.                                                          ensure positive semi-definiteness by construction.Algorithm 1
+                                                                                    summarizes the AGCL procedure.
+D. Unsupervised Graph Learning Objective
+   The objective is to learn the metric M such that points                          F. Integration with Graph Neural Networks
+belonging to the same object are strongly connected while                              Once the similarity metric M is learned, the resulting
+points from different objects are weakly connected. We use                          weighted graph is integrated into GNN-based detection frame-
+this local similarity to construct a graph learning algorithm in                    works. Two principal integration mechanisms are proposed:
+a data-driven way, combining multiple features, to complete                            1) Weighted Message Passing: In GNNs that employ spec-
+the construction of graphs.                                                         tral graph convolutions or weighted aggregation schemes, wij
+   The proposed objective function to learn M is define as:                         is directly utilized as attention coefficients in the message
+                                                                                    passing operation:
+           1                                                                                   (l+1)
+                                                                                                        
+                                                                                                                (l)                    (l)
+                                                                                                                                           
+                          exp(−δ ⊤
+                 X                                                                                                     X
+                                                     2      2
+ L(M) =                          ij Mδ ij ) ∥fi −fj ∥ +λ ∥M∥F (7)                            hi      = σ W(l) hi +           wij U(l) hj     (10)
+           2
+               (i,j)∈E0                                                                                               j∈N (i)
+                                                                                                                                      8
+
+
+
+Algorithm 1 Adaptive Graph Construction Learning (AGCL)                                             TABLE II
+ 1: Input: Training point cloud frames {P1 , P2 , ..., PN }, fea-    R ADAR S CENES VALIDATION - SET AP (I O U=0.3) FOR EACH CLASS AND
+                                                                      M AP. R ESULTS FOR P OINT P ILLARS AND YOLOV 3 ARE TAKEN FROM
+    ture dimension d, number of iterations T , learning rate η,     S CHEINER et al. [2]. T HE BOTTOM ROW PRESENTS THE PROPOSED AGCL
+    regularization coefficient λ, mini-batch size K.                                                METHOD .
+ 2: Output: Learned metric matrices {M1 , M2 , ..., MN }
+                                                                         Method             Ped    Grp    Tw     Car    Trk    mAP
+    where Mi ∈ Rd×d .                                                    PointPillars [2]   11.2   22.5   38.8   54.2   53.7   36.1
+ 3: Initialization: Mi = Id for i = 1, ..., N {Identity                  YOLOv3 [2]         34.4   55.7   57.4   70.2   61.9   55.9
+    matrices}.                                                           RadarGNN [3]       34.0   58.3   66.6   72.0   70.1   60.2
+                                                                         AGCL               35.1   63.6   68.1   75.1   71.7   62.7
+ 4: for iter = 1 to N do
+ 5:    Sample a mini-batch of subgraphs {G1 , G2 , ..., GK }
+       from training frame Piter .
+                                                                    through adaptive graph learning to improved object detection
+ 6:    Initialize gradient: ∇Miter ← 0.
+                                                                    performance.
+ 7:    for t = 1 to T do
+ 8:       for each subgraph Gb in mini-batch, b = 1, ..., K do
+ 9:          Compute edge weights wij (Miter )                 =
+                                                                                            IV. E XPERIMENTS
+             exp(−δ ⊤ ij M    δ
+                          iter ij ) for (i, j) ∈ Gb .
+10:          Compute loss contribution Lb (Miter ) using            A. Experimental Setup
+             Eq. (7).
+11:          Accumulate gradient ∇Miter ← ∇Miter +                     Two datasets are employed to evaluate the proposed AGCL
+             ∇Miter Lb .                                            method: RadarScenes for automotive radar point clouds and
+12:       end for                                                   KITTI for LiDAR point clouds. The RadarScenes dataset [7]
+13:       Compute average gradient with regularization:             contains over four hours of automotive radar point clouds
+          ∇Miter ← ∇Miter /K + 2λMiter .                            with point-level annotations for 11 dynamic-object classes plus
+14:       Update metric matrix: Miter ← Miter − η∇Miter .           static background. The KITTI 3D Object Detection bench-
+15:    end for                                                      mark [49] provides LiDAR data with 64-line configuration for
+16: end for                                                         vehicle detection tasks.
+17: Return {M1 , M2 , ..., MN }.                                       All experiments are conducted on a workstation equipped
+                                                                    with an NVIDIA RTX A6000 GPU. The models are imple-
+                                                                    mented in PyTorch under Ubuntu 20.04 with CUDA 11.3 and
+        (l)
+where hi represents the hidden state of node i at layer l, W(l)     cuDNN 8.1. Python 3.8 is used for the codebase. The PyTorch
+and U(l) are learnable transformation matrices, and σ is a non-     Geometric library is leveraged for graph operations.
+linear activation function. The learned weights wij effectively
+modulate the influence of each neighbor based on feature
+similarity, prioritizing messages from points likely belonging      B. RadarScenes Dataset Results
+to the same object.
+   2) Edge Feature Augmentation: For GNN architectures                 RadarGNN [3] serves as the baseline method for evaluation
+that utilize explicit edge features (such as RadarGNN), wij         on the RadarScenes dataset. Following the standard evaluation
+can be incorporated as an additional edge attribute. When           setup, the 11 classes are collapsed into five core detection
+edge features are processed by message functions (typically         categories: car, large vehicle, two-wheeler, pedestrian, and
+implemented as MLPs), the similarity weight provides an             pedestrian group. AP is reported for each category. mAP
+important signal about the relationship strength.                   across all categories is computed.
+   The key advantage of the approach is that it enhances GNN           Table II presents the validation results at Intersection over
+performance without requiring architectural modifications to        Union (IoU)=0.3. The baseline RadarGNN achieves an mAP
+the backbone network. The adjacency structure remains un-           of 60.2%. The proposed AGCL variant using (x, y, v, rcs)
+changed (defined by the same candidate edge set E0 ), main-         features attains 62.7%, representing a 2.5% improvement. On
+taining the computational complexity of the forward pass. The       the test set (Table III), RadarGNN achieves 56.5% mAP.
+critical difference lies in the non-uniform weighting of edges,     AGCL(x, y, v, rcs) reaches 58.9%, yielding a 2.4% gain.
+which allows the GNN to selectively aggregate information              The proposed AGCL method consistently outperforms the
+from semantically related points while suppressing noise from       baseline across both validation and test splits. While both
+unrelated neighbors.                                                RadarGNN and AGCL utilize the same radar features (spatial
+   While the metric M could theoretically be further fine-tuned     coordinates, Doppler velocity, and RCS), the key difference
+during GNN training in an end-to-end manner, the experi-            lies in graph construction methodology. RadarGNN employs
+ments demonstrate that the unsupervised pre-training followed       conventional k-NN-based spatial connectivity, whereas AGCL
+by a fixed metric during detection network training yields          leverages feature-guided adaptive graph construction that
+substantial performance improvements while simplifying the          weights edges based on multi-modal feature similarities. This
+optimization process.                                               demonstrates that feature-aware graph topology significantly
+   Fig. 3 provides a comprehensive illustration of the AGCL         enhances detection performance beyond traditional spatial-
+pipeline, demonstrating the progression from input processing       only graph construction approaches.
+                                                                                                                                                                         9
+
+                          Feature Graph Learning (FGL) for Adaptive Graph Construction
+
+       Input: Radar Point Cloud
+
+                                                                                                                  Initial Graph: k-NN in Spatial Domain
+           Point Features: { 𝑓1, 𝑓2, 𝑓3, . . .}
+                                                                                                                  𝐸 0 = {(𝑖, 𝑗) | 𝑗 ∈ 𝑘-nearest neighbors of 𝑖}
+                                                                           Sparse Radar Points
+
+
+
+       Adaptive Graph Construction Learning (AGCL)
+         Step 1: Learn Mahalanobis Distance Matrix M
+                                                                                                         Graph Evolution
+             Objective: min L( M ) =
+             1 Í                                                            𝑘-NN Graph    Feature-weighted Graph          Optimized Graph         GNN Detection Result
+             2   exp(−𝛿𝑖⊤𝑗 M𝛿𝑖 𝑗 ) ∥ 𝑓𝑖 − 𝑓 𝑗 ∥2 + 𝜆∥M∥2F
+             (i,j)∈E0
+             s.t. M ⪰ 0
+
+          Step 2: Compute Edge Weights
+            For each potential edge (𝑖, 𝑗) ∈ 𝐸0:
+                                                                             Connects                Similar features                                     Accurate
+             𝛿 𝑖 𝑗 = 𝑓𝑖 − 𝑓 𝑗                                                                                               Distinct object
+                                                                             different                      ↓                                              object
+             𝑤 𝑖 𝑗 = exp(−𝛿𝑖⊤𝑗 M𝛿𝑖 𝑗 ) ∈ (0, 1]                                                                             clusters emerge               detection
+                                                                              objects                 stronger edges
+
+
+
+        GNN-based Object Detection
+         Message Passing with Learned Weights                                Object Proposal Network                       Detection Results
+         Node feature update:
+                                                                !            • Node feature aggregation                                    Pedestrian
+                                      Í                                      • Box parameter prediction                    Car
+         ℎ𝑖(𝑙+1) = 𝜎 W (𝑙) ℎ𝑖(𝑙) +          𝑤 𝑖 𝑗 U (𝑙) ℎ (𝑙)
+                                                          𝑗
+                                                                                                                                                   Two-wheeler
+                                     j∈N (i)                                 • Classification scores
+                                                                                                                           Improved detection accuracy (+2.4% mAP)
+        AGCL weights 𝑤𝑖 𝑗 prioritize feature-similar points                  • Non-maximum suppression                     Better handling of sparse, noisy radar data
+
+
+
+
+Fig. 3. Detailed illustration of the AGCL pipeline for adaptive radar graph construction. The framework demonstrates three key stages: (1) Input Processing:
+radar point cloud with multi-modalFigure 1: Feature
+                                      features      Graphk-NN
+                                               and initial Learning
+                                                                graph (FGL)   for Adaptive
+                                                                       construction; (2) AGCLRadar Graph Construction
+                                                                                                 Learning:  Mahalanobis distance matrix M learning through
+objective function optimization, showing graph evolution from standard k-NN connectivity to feature-weighted adaptive connectivity; (3) GNN Integration:
+weighted message passing using learned edge weights wij as attention coefficients, leading to improved object detection performance (+2.4% mAP improvement
+over baseline RadarGNN). The visualization shows how AGCL creates stronger connections between points within the same object while weakening connections
+across different objects.
+
+
+
+                             TABLE III                             1                             XY-weighted Graph: Spatial connectivity is retained but
+                                                                                                 •
+  R ADAR S CENES TEST- SET AP (I O U=0.3) FOR EACH CLASS AND M AP.                               each edge is weighted by Euclidean distance decay in the
+  C OMPARISON BETWEEN BASELINE R ADAR GNN AND THE PROPOSED
+                           AGCL METHOD .                                                         (x, y) plane. This approach attenuates long-range links
+                                                                                                 and produces more coherent object clusters than k-NN
+      Method              Ped        Grp       Tw         Car       Trk      mAP                 graphs.
+      RadarGNN [3]        33.1       54.8      62.0       70.4      62.0     56.5
+      AGCL                34.2       60.1      63.5       73.5      63.2     58.9             • AGCL Graph: Feature similarities (Doppler velocity and
+                                                                                                 RCS) are incorporated into edge weights. Intra-object
+                                                                                                 edges receive higher weights, whereas links spanning
+C. Qualitative Analysis of Graph Construction                                                    distinct objects are substantially down-weighted, yielding
+   The effectiveness of AGCL is visualized in Fig. 4. The upper                                  clear object separation.
+image depicts the camera view, while the lower panel shows                                    Within object boundaries, high-weight edges bind points
+the corresponding radar bird’s-eye-view point cloud.                                       belonging to the same vehicle, while cross-object edges are
+   The learned graph structure strengthens edges where                                     lightly weighted. This refined topology aligns with object
+points share strong feature similarity, thereby emphasis-                                  contours and benefits subsequent message passing.
+ing intra-object associations while naturally down-weighting
+cross-object links.                                                                        D. KITTI Dataset Results
+   Three graph construction strategies are compared to illus-                                Evaluation on KITTI demonstrates generalizability to Li-
+trate the progression in graph quality:                                                    DAR data. The KITTI 3D Object Detection benchmark fo-
+   • k-NN Graph: Each point is connected to its spatially                                  cuses on the Car category using 64-line LiDAR configuration.
+      nearest neighbours. Hard thresholding frequently pro-                                The Point-GNN method [11] serves as the baseline. To ac-
+      duces spurious links between adjacent objects.                                       celerate training due to computational constraints, the official
+                                                                                                                                                             10
+
+
+
+
+Fig. 4. Visualization of AGCL results across four representative traffic scenarios. (a) Input data comprising RGB camera images (top row) and corresponding
+radar BEV point clouds (bottom row). (b) Learned graph structures overlaid on radar point clouds, where points are manually color-coded by ground truth
+object categories for visualization purposes: green (large vehicles), pink (passenger cars), red (pedestrians), purple (pedestrian groups), blue (two-wheelers),
+and gray (other objects). The graph edges are color-coded to represent the learned feature similarities between connected points, with red edges indicating
+high similarity weights and blue edges indicating low similarity weights. The right panels show local magnified views of the corresponding regions. The
+visualization demonstrates that AGCL effectively learns meaningful connections between points, with stronger connections (red edges) typically occurring
+within the same object category and weaker connections (blue edges) spanning across different object classes.
+                                                                                                                                       11
+
+
+
+                          TABLE IV                                                               TABLE VI
+  KITTI C AR DETECTION BEV AP (%) AT I O U = 0.7. C OMPARISON            A BLATION STUDY OF GRAPH CONSTRUCTION FEATURES ON
+  BETWEEN P OINT-GNN BASELINE AND AGCL- ENHANCED VARIANT             R ADAR S CENES VALIDATION SET. T HE M AP (%) COMPARISON USING
+                  ACROSS DIFFICULTY LEVELS .                        SPATIAL COORDINATES ( XY ), VELOCITY ( V ), RCS, AND TIMESTAMP ( T )
+                                                                        IN VARIOUS COMBINATIONS WITHIN THE AGCL FRAMEWORK
+           Method           Easy    Moderate   Hard
+           Point-GNN        87.94    77.98     76.25                             Feature Combination               mAP (%)
+           AGCL(proposed)   87.96    78.08     76.68                             Baseline (k-NN)                     60.2
+                                                                                 AGCL with (x, y) only               61.0
+                                                                             .   AGCL with (x, y) + v                61.5
+                          TABLE V                                                AGCL with (x, y) + rcs              61.9
+      KITTI C AR DETECTION 3D AP (%) AT I O U = 0.7. AGCL                        AGCL with (x, y) + v + rcs          62.7
+   DEMONSTRATES MEASURABLE IMPROVEMENTS IN 3D DETECTION                          AGCL with (x, y) + v + rcs + t      59.5
+    ACCURACY, PARTICULARLY FOR M ODERATE AND H ARD CASES .
+
+           Method           Easy    Moderate   Hard
+           Point-GNN        75.71    66.06     63.95               graph construction paradigm, leading to enhanced object dis-
+           AGCL(proposed)   76.34    66.22     64.17               crimination and graph representation.
+                                                                      The timestamp feature t decreases performance to 59.5%.
+                                                                   This occurs because each ”frame” aggregates radar points
+train_car.txt file is downsampled to one-third of its              over 0.5 s intervals, following RadarGNN. Points spatially
+entries. Maximum training steps are reduced from 1,400,000         close but temporally separated (representing moving objects
+to 300,000.                                                        at sequential positions) receive weaker connections due to
+   BEV AP and full 3D AP are reported at IoU = 0.7                 temporal differences. Direct treatment of timestamps as equiv-
+under Easy, Moderate, and Hard difficulty levels. Tables IV        alent features fragments graph connections for moving targets,
+and V present results for Point-GNN baseline and Point-            reducing object consistency and detection accuracy.
+GNN+AGCL variant.
+   AGCL consistently improves both ground-plane and full-3D
+                                                                   F. Discussion
+localization despite reduced training data. In BEV detection,
+AGCL increases Moderate AP by +0.10 (77.98→78.08) and                 The experimental results demonstrate the effectiveness of
+Hard AP by +0.43 (76.25→76.68). In 3D detection, AGCL              AGCL across both radar and LiDAR modalities. The con-
+increases Moderate AP by +0.16 (66.06→66.22) and Hard AP           sistent improvements on RadarScenes and KITTI datasets
+by +0.22 (63.95→64.17). Performance on Easy split remains          validate the generalizability of the proposed approach. The
+stable.                                                            qualitative analysis reveals that incorporating feature similar-
+   These improvements demonstrate that AGCL enhances ob-           ities into graph construction produces more coherent object
+ject boundary estimation and increases robustness to sparse,       representations while suppressing inter-object noise connec-
+occluded returns.                                                  tions.
+                                                                      The ablation studies confirm that the AGCL framework
+                                                                   effectively leverages multi-modal features for enhanced graph
+E. Ablation Studies                                                construction. While baseline methods utilize the same raw
+   Systematic ablation studies are conducted to examine con-       features, the feature-guided adaptive connectivity in AGCL
+tributions of various design choices in the graph construction     provides superior object discrimination compared to con-
+method.                                                            ventional k-NN-based approaches. The negative impact of
+                                                                   timestamp features highlights the importance of careful feature
+   1) Feature Combination Analysis: Table VI presents a
+                                                                   selection for graph-based methods. The computational analysis
+systematic ablation on RadarScenes examining contributions
+                                                                   demonstrates practical feasibility for real-time applications.
+of various point attributes used in graph construction. The
+baseline RadarGNN (k-NN-based) method achieves 60.2%
+mAP. Using spatial coordinates (x, y) for graph connectivity                               V. C ONCLUSION
+improves performance to 61.0%. This indicates that explicit           A novel AGCL framework for adaptive radar graph con-
+spatial weighting enhances proximity-based associations com-       struction in automotive object detection systems is proposed in
+pared to the baseline k-NN approach.                               this paper. The proposed methodology addresses a fundamen-
+   Incorporating Doppler velocity (v) into the feature-guided      tal limitation in current automotive perception systems where
+graph construction increases mAP to 61.5%. Velocity-based          static graph construction methods fail to fully exploit the rich
+edge weighting provides important cues for distinguishing          multi-modal information inherent in radar point clouds.
+dynamic objects from stationary background clutter. Using             The key contributions of this work to intelligent transporta-
+RCS in feature-guided edge weighting with spatial coordinates      tion systems are threefold. First, we introduced a method to
+achieves 61.9% mAP. RCS-based similarity helps distinguish         learn a learnable Mahalanobis distance metric that dynamically
+objects with similar positions but different material character-   determines graph connectivity based on multi-modal point
+istics.                                                            features including spatial coordinates, Doppler velocity, and
+   The combined (x, y, v, rcs) features in the AGCL frame-         RCS values. This adaptive approach creates weighted edges
+work yield optimal performance at 62.7% mAP. These features        that more accurately capture semantic object relationships,
+complement each other effectively within the feature-guided        particularly critical for sparse and noisy automotive radar data.
+                                                                                                                                          12
+
+
+
+   Second, we developed a computationally efficient block-
+wise optimization strategy that enables scalable application                ∂ h       ⊤
+                                                                                                            i
+to real-world automotive scenarios. We integrated the learned                   exp(−δij Mδij ) ∥fi − fj ∥2
+                                                                           ∂M
+graph with two state-of-the-art GNN models (RadarGNN and                        = − ∥fi − fj ∥2 exp(−δij⊤             ⊤
+                                                                                                          Mδij ) δij δij .              (11)
+Point-GNN) and evaluated on the RadarScenes automotive
+radar dataset and KITTI LiDAR benchmark. The results                Summing over all i, j and adding the derivative of the regu-
+showed consistent improvements in detection performance             larizer 2λM, we get:
+with 2.4% mAP improvement on RadarScenes test set and
+measurable gains on KITTI, particularly for moderate and                                  1 X                   ⊤              ⊤
+                                                                     ∇M L(M) = −              ∥fi − fj ∥2 exp(−δij Mδij ) δij δij
+hard difficulty cases, while incurring minimal computational                              2
+                                                                                            i,j∈E0
+overhead. These improvements are especially significant for
+safety-critical automotive applications where robust perception                        + 2λM .                                          (12)
+under adverse weather conditions is paramount.                      Setting ∇M L = 0 gives the stationary condition:
+   Third, the proposed AGCL framework establishes a unified                   X
+                                                                                                          ⊤
+methodology for point cloud graph learning that is sensor-                       wij (M) ∥fi − fj ∥2 δij δij = 4λM ,
+agnostic. Rather than designing different graph heuristics                       i,j
+for each modality (radar, LiDAR, etc.), autonomous driving          which generally does not have a closed-form solution for M
+systems can leverage AGCL to learn graph structures directly        due to the coupling of M inside wij (M). Hence, we resort to
+from sensor data. This represents a significant advancement         iterative solutions as described.
+toward more intelligent and adaptive perception systems for            We ensure M remains symmetric by construction (initial-
+autonomous vehicles.                                                izing M symmetric and updating with symmetric gradients;
+   The experimental validation demonstrates that feature-                                                                        ⊤
+                                                                    the gradient expression yields a symmetric matrix since δij δij
+driven graph construction significantly enhances the reliability    is symmetric). We also enforce positive semi-definiteness via
+of automotive radar perception, addressing key challenges in        projection after each update, as noted.
+current autonomous driving systems including sparse point
+cloud representation and multi-object discrimination in com-
+                                                                    B. Computational Complexity and Block-wise Optimization
+plex traffic scenarios.
+                                                                    Strategy
+   Future work will focus on jointly training graph-
+construction parameters with detection networks, scaling               The Block-wise Optimization strategy addresses scalability
+AGCL to dense, large-scale point clouds via hierarchical opti-      challenges in AGCL:
+mization, extending it to learn unified cross-modal graphs for         Memory Complexity: Without subgraphs decomposition,
+multi-sensor fusion, and validating its real-time performance       processing RadarScenes frames (2,000-6,000 points) or KITTI
+across diverse environmental and traffic conditions.                frames (∼120,000 points) simultaneously would require
+   The proposed AGCL framework represents a significant             O(kn · d2 ) memory for gradient computation, becoming pro-
+step forward in developing more intelligent, adaptive, and          hibitive for large point clouds. By partitioning each frame into
+reliable perception systems for autonomous vehicles, with           subgraphs of ∼100 nodes, the working adjacency and metric
+broad implications for enhancing safety and performance in          tensors fit comfortably within GPU memory while preserving
+intelligent transportation systems.                                 local structural context necessary for accurate edge weight
+                                                                    learning.
+                                                                       KITTI Experimental Setup: Due to computational con-
+        A PPENDIX A: G RADIENT D ERIVATION AND                      straints, we employ 1/3 subsampling of train_car.txt
+               I MPLEMENTATION D ETAILS                             and reduce training from 1,400,000 to 300,000 steps.
+A. Gradient Derivation for M
+                                                                                                R EFERENCES
+   For completeness, here we derive the gradient of the objec-
+tive L(M) with respect to the metric M. Starting from Eq. (7)        [1] Z. Han, J. Wang, Z. Xu, S. Yang, Z. Kong, L. He, S. Xu, J. Wang, and
+                                                                         K. Li, “4D Millimeter-Wave Radar in Autonomous Driving: A Survey.”
+in the main text:                                                    [2] N. Scheiner, F. Kraus, N. Appenrodt, J. Dickmann, and B. Sick,
+             1X                                                          “Object detection for automotive radar point clouds – a comparison,”
+                          ⊤
+    L(M) =         exp(−δij Mδij ) ∥fi − fj ∥2 + λ∥M∥2F ,                AI Perspectives, vol. 3, no. 1, p. 6, Nov. 2021.
+             2 i,j                                                   [3] F. Fent, P. Bauerschmidt, and M. Lienkamp, “RadarGNN: Transforma-
+                                                                         tion Invariant Graph Neural Network for Radar-based Perception,” in
+                                                                         2023 IEEE/CVF Conference on Computer Vision and Pattern Recogni-
+where the sum is over (i, j) ∈ E0 (an initial neighbor set) and          tion Workshops (CVPRW). Vancouver, BC, Canada: IEEE, Jun. 2023,
+δij = fi − fj . Differentiating under the summation, for each            pp. 182–191.
+pair (i, j) we have:                                                 [4] P. Svenningsson, F. Fioranelli, and A. Yarovoy, “Radar-PointGNN:
+                                                                         Graph Based Object Recognition for Unstructured Radar Point-cloud
+     ∂                                                                   Data,” in 2021 IEEE Radar Conference (RadarConf21). Atlanta, GA,
+             ⊤                   ⊤                 ⊤
+       exp(−δij Mδij ) = − exp(−δij Mδij ) · (δij δij ),                 USA: IEEE, May 2021, pp. 1–6.
+    ∂M                                                               [5] M. Meyer, G. Kuschk, and S. Tomforde, “Graph Convolutional Networks
+        ∂   ⊤                ⊤                                           for 3D Object Detection on Radar Data,” in 2021 IEEE/CVF Interna-
+since ∂M  (δij Mδij ) = δij δij (the gradient of a quadratic form        tional Conference on Computer Vision Workshops (ICCVW). Montreal,
+w.r.t. M). Therefore,                                                    BC, Canada: IEEE, Oct. 2021, pp. 3053–3062.
+                                                                                                                                                              13
+
+
+
+ [6] S. Yao, R. Guan, Z. Peng, C. Xu, Y. Shi, W. Ding, E. Gee Lim, Y. Yue,        [28] L. Peng, R. Hu, F. Kong, J. Gan, Y. Mo, X. Shi, and X. Zhu, “Reverse
+     H. Seo, K. Lok Man, J. Ma, X. Zhu, and Y. Yue, “Exploring Radar Data              Graph Learning for Graph Neural Network,” IEEE Transactions on
+     Representations in Autonomous Driving: A Comprehensive Review,”                   Neural Networks and Learning Systems, vol. 35, no. 4, pp. 4530–4541,
+     IEEE Transactions on Intelligent Transportation Systems, vol. 26, no. 6,          Apr. 2024.
+     pp. 7401–7425, Jun. 2025.                                                    [29] J. Wu, X. Wang, F. Feng, X. He, L. Chen, J. Lian, and X. Xie,
+ [7] O. Schumann, M. Hahn, N. Scheiner, F. Weishaupt, J. F. Tilly, J. Dick-            “Self-supervised Graph Learning for Recommendation,” in Proceedings
+     mann, and C. Wohler, “RadarScenes: A Real-World Radar Point Cloud                 of the 44th International ACM SIGIR Conference on Research and
+     Data Set for Automotive Applications,” in 2021 IEEE 24th International            Development in Information Retrieval. Virtual Event Canada: ACM,
+     Conference on Information Fusion (FUSION). Sun City, South Africa:                Jul. 2021, pp. 726–735.
+     IEEE, Nov. 2021, pp. 1–8.                                                    [30] H. Gao and S. Ji, “Graph U-Nets,” 2019.
+ [8] Z. Wu, S. Pan, F. Chen, G. Long, C. Zhang, and P. S. Yu, “A                  [31] J. Lee, I. Lee, and J. Kang, “Self-Attention Graph Pooling,” 2019.
+     Comprehensive Survey on Graph Neural Networks,” IEEE Transactions            [32] W. Hu, Q. Hu, Z. Wang, and X. Gao, “3D Dynamic Point Cloud
+     on Neural Networks and Learning Systems, vol. 32, no. 1, pp. 4–24,                Denoising via Spatial-Temporal Graph Learning,” Apr. 2020.
+     Jan. 2021.                                                                   [33] G. Te, W. Hu, A. Zheng, and Z. Guo, “RGCNN: Regularized Graph
+ [9] C. Chen, Y. Wu, Q. Dai, H.-Y. Zhou, M. Xu, S. Yang, X. Han, and                   CNN for Point Cloud Segmentation,” in Proceedings of the 26th ACM
+     Y. Yu, “A Survey on Graph Neural Networks and Graph Transformers in               International Conference on Multimedia. Seoul Republic of Korea:
+     Computer Vision: A Task-Oriented Perspective,” IEEE Transactions on               ACM, Oct. 2018, pp. 746–754.
+     Pattern Analysis and Machine Intelligence, vol. 46, no. 12, pp. 10 297–      [34] Q. Hu, B. Yang, L. Xie, S. Rosa, Y. Guo, Z. Wang, N. Trigoni, and
+     10 318, Dec. 2024.                                                                A. Markham, “RandLA-Net: Efficient Semantic Segmentation of Large-
+[10] Z. Zhang, P. Cui, and W. Zhu, “Deep Learning on Graphs: A Survey,”                Scale Point Clouds,” in 2020 IEEE/CVF Conference on Computer Vision
+     Mar. 2020.                                                                        and Pattern Recognition (CVPR). Seattle, WA, USA: IEEE, Jun. 2020,
+[11] W. Shi and R. Rajkumar, “Point-GNN: Graph Neural Network for 3D                   pp. 11 105–11 114.
+     Object Detection in a Point Cloud,” in 2020 IEEE/CVF Conference on           [35] J. Chen, B. Lei, Q. Song, H. Ying, D. Z. Chen, and J. Wu, “A Hierarchi-
+     Computer Vision and Pattern Recognition (CVPR). Seattle, WA, USA:                 cal Graph Network for 3D Object Detection on Point Clouds,” in 2020
+     IEEE, Jun. 2020, pp. 1708–1716.                                                   IEEE/CVF Conference on Computer Vision and Pattern Recognition
+[12] X. Dong, D. Thanou, M. Rabbat, and P. Frossard, “Learning Graphs                  (CVPR). Seattle, WA, USA: IEEE, Jun. 2020, pp. 389–398.
+     From Data: A Signal Representation Perspective,” IEEE Signal Pro-            [36] M. Feng, S. Z. Gilani, Y. Wang, L. Zhang, and A. Mian, “Relation Graph
+     cessing Magazine, vol. 36, no. 3, pp. 44–63, May 2019.                            Network for 3D Object Detection in Point Clouds,” Nov. 2019.
+[13] L. Qiao, L. Zhang, S. Chen, and D. Shen, “Data-driven graph con-             [37] F. Chen, Y.-C. Wang, B. Wang, and C.-C. J. Kuo, “Graph representation
+     struction and graph learning: A review,” Neurocomputing, vol. 312, pp.            learning: A survey,” APSIPA Transactions on Signal and Information
+     336–351, Oct. 2018.                                                               Processing, vol. 9, no. 1, 2020.
+[14] A. Tamaru, J. Hara, H. Higashi, Y. Tanaka, and A. Ortega, “Optimizing        [38] W. Cai, J. Jiang, and J. Qian, “Large-Scale Hyperspectral Image Restora-
+     k in kNN Graphs with Graph Learning Perspective,” in ICASSP 2024                  tion via a Superpixel Distributed Algorithm Based on Graph Signal
+     - 2024 IEEE International Conference on Acoustics, Speech and Signal              Processing,” IEEE Transactions on Geoscience and Remote Sensing,
+     Processing (ICASSP). Seoul, Korea, Republic of: IEEE, Apr. 2024, pp.              vol. 61, pp. 1–17, 2023.
+     9441–9445.
+                                                                                  [39] J. Ku, M. Mozifian, J. Lee, A. Harakeh, and S. L. Waslander, “Joint
+[15] A. Kazi, L. Cosmo, S.-A. Ahmadi, N. Navab, and M. M. Bronstein,
+                                                                                       3D Proposal Generation and Object Detection from View Aggregation,”
+     “Differentiable Graph Module (DGM) for Graph Convolutional Net-
+                                                                                       in 2018 IEEE/RSJ International Conference on Intelligent Robots and
+     works,” IEEE Transactions on Pattern Analysis and Machine Intelli-
+                                                                                       Systems (IROS). Madrid: IEEE, Oct. 2018, pp. 1–8.
+     gence, vol. 45, no. 2, pp. 1606–1617, Feb. 2023.
+                                                                                  [40] R. Q. Charles, H. Su, M. Kaichun, and L. J. Guibas, “PointNet: Deep
+[16] Y. Wang, Y. Sun, Z. Liu, S. E. Sarma, M. M. Bronstein, and J. M.
+                                                                                       Learning on Point Sets for 3D Classification and Segmentation,” in 2017
+     Solomon, “Dynamic Graph CNN for Learning on Point Clouds,” ACM
+                                                                                       IEEE Conference on Computer Vision and Pattern Recognition (CVPR).
+     Transactions on Graphics, vol. 38, no. 5, pp. 1–12, Oct. 2019.
+                                                                                       Honolulu, HI: IEEE, Jul. 2017, pp. 77–85.
+[17] W. Hu, X. Gao, G. Cheung, and Z. Guo, “Feature Graph Learning for
+     3D Point Cloud Denoising,” IEEE Transactions on Signal Processing,           [41] H. Zhao, L. Jiang, J. Jia, P. Torr, and V. Koltun, “Point Transformer,” in
+     vol. 68, pp. 2841–2856, 2020.                                                     2021 IEEE/CVF International Conference on Computer Vision (ICCV).
+[18] X. Dong, D. Thanou, L. Toni, M. Bronstein, and P. Frossard, “Graph                Montreal, QC, Canada: IEEE, Oct. 2021, pp. 16 239–16 248.
+     Signal Processing for Machine Learning: A Review and New Perspec-            [42] Y. Wang and J. Solomon, “Object DGCNN: 3D Object Detection using
+     tives,” IEEE Signal Processing Magazine, vol. 37, no. 6, pp. 117–127,             Dynamic Graphs.”
+     Nov. 2020.                                                                   [43] A. H. Lang, S. Vora, H. Caesar, L. Zhou, J. Yang, and O. Beijbom,
+[19] G. Mateos, S. Segarra, A. G. Marques, and A. Ribeiro, “Connecting                 “PointPillars: Fast Encoders for Object Detection From Point Clouds,”
+     the Dots: Identifying Network Structure via Graph Signal Processing,”             in 2019 IEEE/CVF Conference on Computer Vision and Pattern Recog-
+     IEEE Signal Processing Magazine, vol. 36, no. 3, pp. 16–43, May 2019.             nition (CVPR). Long Beach, CA, USA: IEEE, Jun. 2019, pp. 12 689–
+[20] G. Leus, A. G. Marques, J. M. Moura, A. Ortega, and D. I. Shuman,                 12 697.
+     “Graph Signal Processing: History, development, impact, and outlook,”        [44] J. Redmon and A. Farhadi, “YOLOv3: An Incremental Improvement.”
+     IEEE Signal Processing Magazine, vol. 40, no. 4, pp. 49–60, Jun. 2023.       [45] G. Li, M. Muller, A. Thabet, and B. Ghanem, “DeepGCNs: Can GCNs
+[21] W. Huang, Y. Cao, H. Wang, X. Cao, and T. Suzuki, “Graph Neural                   Go As Deep As CNNs?” in 2019 IEEE/CVF International Conference
+     Networks Provably Benefit from Structural Information: A Feature                  on Computer Vision (ICCV). Seoul, Korea (South): IEEE, Oct. 2019,
+     Learning Perspective,” Aug. 2023.                                                 pp. 9266–9275.
+[22] E. Isufi, F. Gama, D. I. Shuman, and S. Segarra, “Graph Filters for Signal   [46] S. Barbarossa and S. Sardellitti, “Topological Signal Processing Over
+     Processing and Machine Learning on Graphs,” IEEE Transactions on                  Simplicial Complexes,” IEEE Transactions on Signal Processing,
+     Signal Processing, vol. 72, pp. 4745–4781, 2024.                                  vol. 68, pp. 2992–3007, 2020.
+[23] S. S. Sohail, Y. Himeur, H. Kheddar, A. Amira, F. Fadli, S. Atalla,          [47] A. Bellet, A. Habrard, and M. Sebban, “A Survey on Metric Learning
+     A. Copiaco, and W. Mansoor, “Advancing 3D point cloud understanding               for Feature Vectors and Structured Data,” Feb. 2014.
+     through deep transfer learning: A comprehensive survey,” Information         [48] J. V. Davis, B. Kulis, P. Jain, S. Sra, and I. S. Dhillon, “Information-
+     Fusion, vol. 113, p. 102601, Jan. 2025.                                           theoretic metric learning,” in Proceedings of the 24th International
+[24] W. Hu, J. Pang, X. Liu, D. Tian, C.-W. Lin, and A. Vetro, “Graph Signal           Conference on Machine Learning. Corvalis Oregon USA: ACM, Jun.
+     Processing for Geometric Data and Beyond: Theory and Applications,”               2007, pp. 209–216.
+     IEEE Transactions on Multimedia, vol. 24, pp. 3961–3977, 2022.               [49] A. Geiger, P. Lenz, and R. Urtasun, “Are we ready for autonomous
+[25] G. B. Giannakis, Y. Shen, and G. V. Karanikolas, “Topology Identi-                driving? The KITTI vision benchmark suite,” in 2012 IEEE Conference
+     fication and Learning over Graphs: Accounting for Nonlinearities and              on Computer Vision and Pattern Recognition. Providence, RI: IEEE,
+     Dynamics,” Proceedings of the IEEE, vol. 106, no. 5, pp. 787–807, May             Jun. 2012, pp. 3354–3361.
+     2018.                                                                        [50] A. Geiger, P. Lenz, C. Stiller, and R. Urtasun, “Vision meets robotics:
+[26] L. Franceschi, M. Niepert, M. Pontil, and X. He, “Learning Discrete               The KITTI dataset,” The International Journal of Robotics Research,
+     Structures for Graph Neural Networks,” 2019.                                      vol. 32, no. 11, pp. 1231–1237, Sep. 2013.
+[27] P. Veličković, G. Cucurull, A. Casanova, A. Romero, P. Liò, and           [51] Y. Zhou and O. Tuzel, “VoxelNet: End-to-End Learning for Point
+     Y. Bengio, “Graph Attention Networks,” 2017.                                      Cloud Based 3D Object Detection,” in 2018 IEEE/CVF Conference on
+                                                                              14
+
+
+
+       Computer Vision and Pattern Recognition. Salt Lake City, UT, USA:
+       IEEE, Jun. 2018, pp. 4490–4499.
+[52]   Z. Yang, Y. Sun, S. Liu, and J. Jia, “3DSSD: Point-Based 3D Single
+       Stage Object Detector,” in 2020 IEEE/CVF Conference on Computer
+       Vision and Pattern Recognition (CVPR). Seattle, WA, USA: IEEE,
+       Jun. 2020, pp. 11 037–11 045.
+[53]   X. Chen, H. Ma, J. Wan, B. Li, and T. Xia, “Multi-view 3D Object
+       Detection Network for Autonomous Driving,” in 2017 IEEE Conference
+       on Computer Vision and Pattern Recognition (CVPR). Honolulu, HI:
+       IEEE, Jul. 2017, pp. 6526–6534.
+[54]   S. Shi, X. Wang, and H. Li, “PointRCNN: 3D Object Proposal Genera-
+       tion and Detection From Point Cloud,” in 2019 IEEE/CVF Conference
+       on Computer Vision and Pattern Recognition (CVPR). Long Beach,
+       CA, USA: IEEE, Jun. 2019, pp. 770–779.
+[55]   S. Shi, C. Guo, L. Jiang, Z. Wang, J. Shi, X. Wang, and H. Li, “PV-
+       RCNN: Point-Voxel Feature Set Abstraction for 3D Object Detection,”
+       in 2020 IEEE/CVF Conference on Computer Vision and Pattern Recog-
+       nition (CVPR). Seattle, WA, USA: IEEE, Jun. 2020, pp. 10 526–10 535.
+

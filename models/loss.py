@@ -1,6 +1,10 @@
 """Implements popular losses. """
 
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
+
+# 然后你的代码继续使用 tf.Session 和 tf.Variable
+sess = tf.Session()  # 继续使用 tf.Session()
 
 def focal_loss_sigmoid(labels, logits, alpha=0.5, gamma=2):
     """

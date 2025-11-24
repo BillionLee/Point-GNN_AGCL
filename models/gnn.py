@@ -2,9 +2,14 @@
 
 from functools import partial
 
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
+
+# 使用 tf.Variable
+variable = tf.Variable(initial_value=1.0)  # 继续使用 tf.Variable()
+
 import numpy as np
-import tensorflow.contrib.slim as slim
+import tf_slim as slim  # 替代 tensorflow.contrib.slim
 
 def instance_normalization(features):
     with tf.variable_scope(None, default_name='IN'):
@@ -103,20 +108,42 @@ def multi_layer_neural_network_fn(features, Ks=(64, 32, 64), is_logits=False,
                 normalizer_fn=normalization_fn_dict[normalization_type])
     return features
 
-def graph_scatter_max_fn(point_features, point_centers, num_centers):
-    aggregated = tf.math.unsorted_segment_max(point_features,
-        point_centers, num_centers, name='scatter_max')
+def _apply_weights(point_features, weights):
+    """Broadcast edge weights to feature dimensions if provided."""
+    if weights is None:
+        return point_features
+    weights = tf.expand_dims(weights, -1)
+    return point_features * weights
+
+
+def graph_scatter_max_fn(point_features, point_centers, num_centers,
+    weights=None):
+    weighted_features = _apply_weights(point_features, weights)
+    aggregated = tf.math.unsorted_segment_max(
+        weighted_features, point_centers, num_centers, name='scatter_max')
     return aggregated
 
-def graph_scatter_sum_fn(point_features, point_centers, num_centers):
-    aggregated = tf.math.unsorted_segment_sum(point_features,
-        point_centers, num_centers, name='scatter_sum')
+
+def graph_scatter_sum_fn(point_features, point_centers, num_centers,
+    weights=None):
+    weighted_features = _apply_weights(point_features, weights)
+    aggregated = tf.math.unsorted_segment_sum(
+        weighted_features, point_centers, num_centers, name='scatter_sum')
     return aggregated
 
-def graph_scatter_mean_fn(point_features, point_centers, num_centers):
-    aggregated = tf.math.unsorted_segment_mean(point_features,
-        point_centers, num_centers, name='scatter_mean')
-    return aggregated
+
+def graph_scatter_mean_fn(point_features, point_centers, num_centers,
+    weights=None, eps=1e-6):
+    if weights is None:
+        return tf.math.unsorted_segment_mean(
+            point_features, point_centers, num_centers, name='scatter_mean')
+    weighted_features = _apply_weights(point_features, weights)
+    feature_sum = tf.math.unsorted_segment_sum(
+        weighted_features, point_centers, num_centers, name='scatter_mean_sum')
+    weight_sum = tf.math.unsorted_segment_sum(
+        tf.expand_dims(weights, -1), point_centers, num_centers,
+        name='scatter_mean_weight')
+    return feature_sum / tf.maximum(weight_sum, eps)
 
 class ClassAwarePredictor(object):
     """A class to predict 3D bounding boxes and class labels."""
@@ -224,6 +251,7 @@ class PointSetPooling(object):
         point_coordinates,
         keypoint_indices,
         set_indices,
+        edge_weights=None,
         point_MLP_depth_list=None,
         point_MLP_normalization_type='fused_BN_center',
         point_MLP_activation_type = 'ReLU',
@@ -274,7 +302,8 @@ class PointSetPooling(object):
                 activation_type=point_MLP_activation_type)
             set_features = self._aggregation_fn(
                 extracted_point_features, set_indices[:, 1],
-                tf.shape(keypoint_indices)[0])
+                tf.shape(keypoint_indices)[0],
+                weights=edge_weights)
         with tf.variable_scope('combined_features'):
             set_features = self._output_fn(set_features,
                 Ks=output_MLP_depth_list, is_logits=False,
@@ -300,6 +329,7 @@ class GraphNetAutoCenter(object):
         input_vertex_coordinates,
         NOT_USED,
         edges,
+        edge_weights=None,
         edge_MLP_depth_list=None,
         edge_MLP_normalization_type='fused_BN_center',
         edge_MLP_activation_type = 'ReLU',
@@ -362,7 +392,8 @@ class GraphNetAutoCenter(object):
             aggregated_edge_features = self._aggregation_fn(
                 edge_features,
                 edges[:, 1],
-                tf.shape(input_vertex_features)[0])
+                tf.shape(input_vertex_features)[0],
+                weights=edge_weights)
         # Update vertex features
         with tf.variable_scope('combined_features'):
             update_features = self._update_fn(aggregated_edge_features,

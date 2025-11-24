@@ -1,0 +1,509 @@
+Decision letter (Initial Submission)
+
+T-ITS-25-08-3983
+
+From:
+
+simona.sacone@unige.it
+
+To:
+
+lxp863@gmail.com
+
+Dear Dr. Xiuping Li,  
+  
+The review of your paper, "Adaptive Graph Construction Learning for Automotive Radar Object Detection," T-ITS-25-08-3983, has been completed. The reviewers’ comments and those of the Associate Editor are copied below. Based on these comments and the recommendation of the Associate Editor your paper is not ready for publication in its present form.  A properly revised version that takes care of the concerns and drawbacks pointed out by the reviewers and Associate Editor  is potentially publishable.  
+  
+Therefore, I suggest that you revise your paper along the lines described by the reviewers and resubmit the paper. Please include a description of how you took into account the reviewers' comments in preparing your revision. We would then hope to determine a publication decision soon thereafter. Please note that if your revision is not submitted within the next 3 months (90 days), your paper will be treated as a new paper.  
+  
+You may want to resubmit your paper as a REGULAR PAPER (suggested length: 10 Transactions pages, authors' biographies included).  The Associate Editor will determine  whether your paper is best suited to be considered as a Regular Paper or shortened to a Short Paper.  
+  
+Authors’ lists can be modified until the paper is accepted for publication. Once accepted, no further changes to the authors’ list of the paper will be allowed.  
+  
+When you are ready to submit your revision, visit the following link:  
+https://ieee.atyponrex.com/submission/submissionBoard/REX-PROD-2-3A8B7DE9-5ABA-4316-BB37-C350AA6D507B-941C0BDB-3748-45AB-A22E-46A8222E4951-02900/current?idtype=external  
+  
+Thank you for submitting your manuscript to the Transactions on Intelligent Transportation Systems.  
+  
+Sincerely,  
+  
+Simona Sacone  
+Editor-in-Chief  
+Transactions on Intelligent Transportation Systems  
+____________________________________________________________  
+  
+Simona Sacone  
+Editor-in-Chief  
+IEEE Transactions on Intelligent Transportation Systems  
+Dept. of Computer Science, Bioengineering, Robotics and Systems Engineering,  
+University of Genova, Italy  
+simona.sacone@unige.it  
+_____________________________________________________________  
+  
+  
+  
+Reviewers' comments:  
+  
+Reviewer: 1  
+  
+Recommendation: Prepare A Major Revision For A New Review  
+  
+Comments:  
+I do have some concerns: the M in the formulas is a global, linear, PSD metric, which struggles to capture nonlinear similarities across different scenes/classes/densities. It also has limited capacity to model multi-modal distributions (e.g., different object types or velocity clusters). Is sticking with this definition actually helpful on complicated datasets?  
+  
+E0 is built via k-NN. If k (or the radius) is set too small, you'll likely miss connections across large objects or in sparse regions.  
+  
+The weight wij = exp(−δ⊤Mδ) can be very sensitive to feature scales and units. The paper doesn't describe preprocessing/normalization, so it's unclear how stable this is in practice, or whether w can be used as is in programming.  
+  
+The smoothing term uses an L2 difference ||fi − fj||^2, which is known to be sensitive to outliers.  
+  
+Core Eq. 4 looks identical to Feature Graph Learning (FGL), and Eq. 7 is very close in spirit to FGL as well. Eq. 5 and 6 are basically neighborhood-weighted averaging/bilateral filtering on graphs, which is common in graph convolution/filtering and not novel here. The overall form also mirrors weighted aggregation/attention GNNs (e.g., GAT with softmax); the only difference is that your wij. That difference still needs to be justified.  
+  
+Bringing in mature techniques from other areas to solve engineering problems is great, but the paper needs to better separate what's new from prior work, reorganize the contributions, and justify the design choices more thoroughly. Fewer but sharper equations would help—really prove the parts you designed; for components similar to prior work, keep them brief and properly cited (don't go long without citations).  
+  
+On experiments, key hyperparameters aren't reported (k, radius, λ, η, subgraph size, T/K iters), and there's no FPS, end-to-end latency, or extra overhead for AGCL offline/online stages.  
+  
+Radar shows clear gains, but LiDAR gains are small. The paper mentions this, but doesn't provide finer breakdowns by scenario or hard-case distributions to support the conclusions.  
+  
+Overall, the direction is clear, but there are many methodological and experimental gaps. I'd recommend a major revision and substantial work to improve the paper. In its current form, even after a major revision, acceptance is not guaranteed.  
+  
+Additional Questions:  
+Summary of Evaluation: Fair  
+  
+If the paper is rejected for publication, the authors should: Prepare a major revision and resubmit to The ITS Transactions as a new paper  
+  
+textbox:  
+  
+Organization: 2  
+  
+Clarity: 3  
+  
+Length: 3  
+  
+References: 4  
+  
+Correctness: 4  
+  
+Significance: 5  
+  
+Originality: 3  
+  
+Attachments: 4  
+  
+If Survey Coverage: 4  
+  
+Contribution: 3  
+  
+What are the contributions of this paper?:  
+  
+What are some ways in which the paper could be improved? Please supply any additional important references that you feel the author omitted which should be noted in the paper.:  
+  
+If you are suggesting additional references they must be entered in the text box provided.  All suggestions must include full bibliographic information plus a DOI.  
+  
+  
+If you are not suggesting any references, type N/A.: N/A  
+  
+  
+Reviewer: 2  
+  
+Recommendation: Prepare A Major Revision For A New Review  
+  
+Comments:  
+1. Verbosity and Repetition:  
+  - The manuscript is verbose and repetitive, particularly in the Introduction and related work sections. It's recommended to streamline and consolidate these parts to enhance readability.  
+  
+2. Tense Consistency:  
+  - The tense used in the introduction needs to be consistent. For instance, the sentence "Wang et al. [16] recompute k-NN graphs..." is in the present tense, while other parts use the past tense, which may cause confusion.  
+  
+3. Citation of Obsolete Work:  
+  - The manuscript frequently references Point-GNN, which is a paper from five years ago and no longer represents the state-of-the-art. It's suggested to compare with more recent and advanced works in graph neural networks.  
+  
+4. Rationality of Initial Feature Processing:  
+  - The manuscript treats the initial features f of radar and LiDAR differently, but the subsequent processing is the same. Considering the distinct data acquisition methods of the two sensors, should there be differentiated handling in processing?  
+  
+5. Limitations of Sparsity Constraint:  
+  - The authors address computational complexity by introducing a sparsity constraint (e.g., using k-NN and fixed-radius search), which is necessary for large datasets. However, this method, which focuses on locality over globality, might lose crucial information. It should be verified experimentally whether this affects the quality of object detection, such as the potential negative impact of losing some key points.  
+  
+6. Formatting Issues:  
+  - Punctuation is needed after equations, and there should be no space before "where".  
+  
+7. Unclear Subgraph Construction Method:  
+  - In section E of the "Proposed Method" chapter, how subgraphs are constructed is unclear. Is it random point removal or something else? This needs to be clarified further.  
+  
+8. Lack of Innovation:  
+  - The paper lacks prominent innovation. It simply uses a weighted graph neural network; however, there are many other methods for weighted graph connections, such as transformers and dynamic edge pruning and enhancing methods. More experiments are needed to demonstrate the superiority of this method.  
+  
+9. Parameter Analysis and Visualization:  
+  - It's advisable to conduct a systematic experimental analysis on parameters α and neighborhood size k, to observe their impact on the results and provide corresponding visualizations.  
+  
+10. Insufficient Comparison in Experimental Results:  
+   - The experimental results only compare AGCL-enhanced Point-GNN and RadarGNN, and Point-GNN is no longer the state-of-the-art. Thus, the significance of a general model design based on this GNN is questionable. Additionally, there is no comparison with other state-of-the-art methods, leading to detection results that do not rank highly on the KITTI leaderboard.  
+  
+Additional Questions:  
+Summary of Evaluation: Fair  
+  
+If the paper is rejected for publication, the authors should: Prepare a major revision and resubmit to The ITS Transactions as a new paper  
+  
+textbox:  
+  
+Organization:  
+  
+Clarity:  
+  
+Length:  
+  
+References:  
+  
+Correctness:  
+  
+Significance:  
+  
+Originality:  
+  
+Attachments:  
+  
+If Survey Coverage:  
+  
+Contribution:  
+  
+What are the contributions of this paper?:  
+  
+What are some ways in which the paper could be improved? Please supply any additional important references that you feel the author omitted which should be noted in the paper.:  
+  
+If you are suggesting additional references they must be entered in the text box provided.  All suggestions must include full bibliographic information plus a DOI.  
+  
+  
+If you are not suggesting any references, type N/A.: N/A.  
+  
+  
+Reviewer: 3  
+  
+Recommendation: Prepare A Major Revision For A New Review  
+  
+Comments:  
+This paper proposes an Adaptive Graph Construction Learning (AGCL) method for automotive radar object detection. The work addresses a critical limitation in current radar point cloud processing approaches where static graph construction methods fail to fully leverage radar's unique multi-modal features (Doppler velocity and RCS). Experiments demonstrate significant performance improvements on both RadarScenes and KITTI datasets. Some issues need to be addressed to improve the manuscript.  
+  
+Introduction and related work sections:  
+- Detail the comparison between the proposed AGCL with existing dynamic graph construction methods (e.g., DGCNN, DGM) and specifically highlight AGCL's unique advantages for radar applications. Explain how AGCL addresses the instability issues associated with dynamic k-NN updates in DGCNN.  
+- Provide more literatures on recent radar point cloud processing methods, such as Transformer-based approaches or other latest GNN variants.  
+  
+Main methods:  
+- Please provide more detailed analysis of the convergence properties of the Mahalanobis distance metric learning process and how different parameters affect the results, i.e., regularization coefficient \lambda, step size \ita.  
+- Clarify how the AGCL module is optimized with the GNN training process.  
+  
+Experiments:  
+- Include comparisons with more recent radar point cloud processing methods, especially transformer-based approaches or other latest GNN variants.  
+- Complex scenario tests: Add testing results under extreme weather conditions (e.g., heavy rain, snow) to validate the method's robustness in challenging real-world scenarios.  
+- Consider the results for detecting the small or occluded objects.  
+- On the ablation studies, results show that the timestamp feature decrease performance to 59.5% compared to 62.7% with spatial + velocity +RCS. Provide a more detailed explanation for the performance decrease. Is this related to radar data acquisition characteristics? Could more refined timestamp processing methods deal with this issue? Or is it necessary to add the timestamp feature into the AGCL?  
+- There are some differences between millimeter-wave radar and LiDAR. Radar data exhibits high sparsity, high noise, and low resolution, whereas LiDAR data is typically denser and more precise. Besides, the proposed AGCL is specifically optimized for radar-specific multimodal features (Doppler velocity, RCS), while LiDAR data generally does not provide Doppler velocity information. Thus, what is the purpose of adding KITTI datasets (mainly LiDAR data) validation? Can the experimental results obtained from the two datasets support the validity of the paper?  
+  
+Conclusion:  
+- Simplify the description in the conclusion section, appropriately expand the discussion on methodological limitations, and explicitly outline future research directions.  
+  
+Additional Questions:  
+Summary of Evaluation: Excellent  
+  
+If the paper is rejected for publication, the authors should: Prepare a major revision and resubmit to The ITS Transactions as a new paper  
+  
+textbox:  
+  
+Organization: 4  
+  
+Clarity: 3  
+  
+Length: 4  
+  
+References: 4  
+  
+Correctness: 3  
+  
+Significance: 4  
+  
+Originality: 3  
+  
+Attachments: 4  
+  
+If Survey Coverage: 3  
+  
+Contribution: 4  
+  
+What are the contributions of this paper?:  
+  
+What are some ways in which the paper could be improved? Please supply any additional important references that you feel the author omitted which should be noted in the paper.:  
+  
+If you are suggesting additional references they must be entered in the text box provided.  All suggestions must include full bibliographic information plus a DOI.  
+  
+  
+If you are not suggesting any references, type N/A.: N/A  
+  
+Please note that some reviewers may have attached more comments; please log into https://mc.manuscriptcentral.com/t-its to download them.  
+  
+  
+Editor's comments:  
+Editor  
+Comments to the Author:  
+Three reviewers recommend major revisions for this paper. Typically the comments received would have end in a rejection recommendation, as I see that experimental/simulation work is requested to get improved, major clarifications on the methodology and its uniqueness, and various improvements in the whole paper. Still, after my reading of the paper, I found it interesting, and although the implementation of the comments from reviewers might take longer than normal "major revisions", I think that once the comments are addressed by the authors the paper will be stronger and interesting for IEEE Tr. ITS. Thus, following the advise from reviewers, the recommendation is major revision.
+
+
+
+
+
+以下是针对您提供的决策信件的完整处理。首先，我将提供**详细的中文翻译**（力求准确、忠实于原文，同时保持学术性和正式语气）。翻译基于英文原文的结构，按顺序呈现。技术术语（如公式、缩写）会尽量保留英文原词并在必要时添加解释，以确保专业性。
+
+然后，我将**总结需要修改的内容**：我从三个审稿人的评论和编辑意见中提取关键修改点，按主题分类（方法论、实验、写作与组织等），并标注审稿人来源，便于您参考。总结力求简洁、全面，帮助您制定修改计划。
+
+---
+
+### **详细中文翻译**
+
+**决策信（初次提交）**  
+T-ITS-25-08-3983  
+发件人：simona.sacone@unige.it  
+收件人：lxp863@gmail.com  
+
+亲爱的Xiuping Li博士，  
+
+您的论文《Adaptive Graph Construction Learning for Automotive Radar Object Detection》（T-ITS-25-08-3983）的审稿已完成。审稿人的评论以及副编辑的意见抄录如下。根据这些评论和副编辑的建议，您的论文目前的形式尚未准备好在IEEE Transactions on Intelligent Transportation Systems上发表。一份适当修订的版本，如果能够处理审稿人和副编辑指出的问题和缺陷，是有潜力发表的。  
+
+因此，我建议您按照审稿人描述的方向修订您的论文，并重新提交。请在准备修订稿时，包括您如何考虑审稿人评论的描述。我们希望随后能尽快做出发表决定。请注意，如果您的修订稿未在接下来的3个月（90天）内提交，您的论文将被视为新论文处理。  
+
+您可能希望将您的论文重新提交为**常规论文**（建议长度：10页Transactions页面，包括作者简介）。副编辑将决定您的论文是否最适合作为常规论文考虑，或缩短为短文。  
+
+作者列表可以在论文被接受发表前修改。一旦接受，不再允许对作者列表进行进一步更改。  
+
+当您准备好提交修订稿时，请访问以下链接：  
+https://ieee.atyponrex.com/submission/submissionBoard/REX-PROD-2-3A8B7DE9-5ABA-4316-BB37-C350AA6D507B-941C0BDB-3748-45AB-A22E-46A8222E4951-02900/current?idtype=external  
+
+感谢您将稿件提交至Transactions on Intelligent Transportation Systems。  
+
+此致敬礼，  
+Simona Sacone  
+主编  
+Transactions on Intelligent Transportation Systems  
+____________________________________________________________  
+Simona Sacone  
+主编  
+IEEE Transactions on Intelligent Transportation Systems  
+计算机科学、生物工程、机器人和系统工程系，  
+意大利热那亚大学  
+simona.sacone@unige.it  
+_____________________________________________________________  
+
+**审稿人评论：**  
+
+**审稿人1**  
+推荐：准备重大修订以进行新一轮审稿  
+评论：  
+我有一些担忧：公式中的M是一个全局的、线性的、正定半定（PSD）度量，它难以捕捉不同场景/类别/密度下的非线性相似性。它也缺乏建模多模态分布的能力（例如，不同物体类型或速度簇）。在复杂数据集上，坚持使用这个定义是否真正有帮助？  
+E0是通过k-NN构建的。如果k（或半径）设置得太小，您很可能在大型物体或稀疏区域中错失连接。  
+权重wij = exp(−δ⊤Mδ）对特征尺度和平移单位非常敏感。论文没有描述预处理/归一化，因此不清楚这在实践中是否稳定，或者w是否可以直接在编程中使用。  
+平滑项使用L2差||fi − fj||^2，这已知对异常值敏感。  
+核心公式4看起来与Feature Graph Learning (FGL)完全相同，公式7也与FGL非常相似。公式5和6基本上是图上的邻域加权平均/双边滤波，这在图卷积/滤波中很常见，在这里并不新颖。整体形式也类似于加权聚合/注意力GNN（例如，使用softmax的GAT）；唯一的区别是您的wij。这个区别仍需要证明。  
+将其他领域的成熟技术引入工程问题解决是很好的，但论文需要更好地区分新内容与先前工作，重新组织贡献，并更彻底地证明设计选择。更少的但更尖锐的公式会有帮助——真正证明您设计部分；对于类似于先前工作的组件，保持简短并适当引用（不要长篇大论而不引用）。  
+在实验方面，关键超参数未报告（k、半径、λ、η、子图大小、T/K迭代次数），也没有FPS、端到端延迟或AGCL离线/在线阶段的额外开销。  
+雷达显示出明显的收益，但LiDAR收益很小。论文提到了这一点，但没有提供按场景或困难案例分布的更细粒度分解来支持结论。  
+总体而言，方向清晰，但方法论和实验上存在许多空白。我推荐重大修订和大量工作来改进论文。在当前形式下，即使经过重大修订，也不能保证接受。  
+
+**附加问题：**  
+评估总结：Fair（一般）  
+如果论文被拒绝发表，作者应：准备重大修订并作为新论文重新提交至ITS Transactions  
+文本框：  
+组织：2  
+清晰度：3  
+长度：3  
+参考文献：4  
+正确性：4  
+重要性：5  
+原创性：3  
+附件：4  
+如果调查覆盖：4  
+贡献：3  
+论文的贡献是什么？  
+论文可以改进的一些方式是什么？请提供您认为作者遗漏的任何重要额外参考文献，这些应在论文中注明。  
+如果您建议额外参考文献，必须在提供的文本框中输入。所有建议必须包括完整的书目信息加上DOI。  
+如果您不建议任何参考文献，请输入N/A：N/A  
+
+**审稿人2**  
+推荐：准备重大修订以进行新一轮审稿  
+评论：  
+1. 冗长和重复：  
+   - 稿件冗长且重复，特别是引言和相关工作部分。建议精简和整合这些部分以提高可读性。  
+2. 时态一致性：  
+   - 引言中使用的时态需要一致。例如，“Wang et al. [16] recompute k-NN graphs...”使用现在时，而其他部分使用过去时，这可能引起混淆。  
+3. 引用过时工作：  
+   - 稿件频繁引用Point-GNN，这是一篇五年前的论文，不再代表最先进水平。建议与更近期和先进的图神经网络工作进行比较。  
+4. 初始特征处理合理性：  
+   - 稿件对雷达和LiDAR的初始特征f处理不同，但后续处理相同。考虑到两种传感器的不同数据采集方法，在处理中是否应该有差异化处理？  
+5. 稀疏性约束的局限性：  
+   - 作者通过引入稀疏性约束（例如，使用k-NN和固定半径搜索）来解决计算复杂性，这对于大型数据集是必要的。然而，这种方法强调局部而非全局，可能丢失关键信息。应通过实验验证这是否影响物体检测质量，例如丢失某些关键点的潜在负面影响。  
+6. 格式问题：  
+   - 公式后需要标点符号，并且“where”前不应有空格。  
+7. 子图构建方法不清晰：  
+   - 在“Proposed Method”章节的E部分，子图如何构建不清晰。是随机点去除还是其他方法？这需要进一步澄清。  
+8. 缺乏创新：  
+   - 论文缺乏突出的创新。它只是使用加权图神经网络；然而，有许多其他加权图连接方法，如transformer和动态边剪枝及增强方法。需要更多实验来证明这种方法的优越性。  
+9. 参数分析和可视化：  
+   - 建议对参数α和邻域大小k进行系统实验分析，观察它们对结果的影响，并提供相应的可视化。  
+10. 实验结果比较不足：  
+    - 实验结果仅比较AGCL增强的Point-GNN和RadarGNN，而Point-GNN不再是最先进水平。因此，基于这种GNN的一般模型设计的意义值得质疑。此外，没有与其他最先进方法比较，导致KITTI排行榜上的检测结果排名不高。  
+
+**附加问题：**  
+评估总结：Fair（一般）  
+如果论文被拒绝发表，作者应：准备重大修订并作为新论文重新提交至ITS Transactions  
+文本框：  
+组织：  
+清晰度：  
+长度：  
+参考文献：  
+正确性：  
+重要性：  
+原创性：  
+附件：  
+如果调查覆盖：  
+贡献：  
+论文的贡献是什么？  
+论文可以改进的一些方式是什么？请提供您认为作者遗漏的任何重要额外参考文献，这些应在论文中注明。  
+如果您建议额外参考文献，必须在提供的文本框中输入。所有建议必须包括完整的书目信息加上DOI。  
+如果您不建议任何参考文献，请输入N/A：N/A  
+
+**审稿人3**  
+推荐：准备重大修订以进行新一轮审稿  
+评论：  
+本文提出了一种自适应图构建学习（AGCL）方法，用于汽车雷达物体检测。该工作解决了当前雷达点云处理方法中的关键局限性，即静态图构建方法无法充分利用雷达独特的多模态特征（多普勒速度和RCS）。实验在RadarScenes和KITTI数据集上显示了显著的性能改进。有些问题需要解决以改进稿件。  
+
+引言和相关工作部分：  
+- 详细比较所提出的AGCL与现有动态图构建方法（例如，DGCNN、DGM），并特别突出AGCL在雷达应用中的独特优势。解释AGCL如何解决DGCNN中动态k-NN更新的不稳定性问题。  
+- 提供更多关于近期雷达点云处理方法的文献，例如基于Transformer的方法或其他最新的GNN变体。  
+
+主要方法：  
+- 请提供Mahalanobis距离度量学习过程的收敛属性更详细分析，以及不同参数如何影响结果，即正则化系数λ、步长η。  
+- 澄清AGCL模块如何与GNN训练过程优化。  
+
+实验：  
+- 包括与更多近期雷达点云处理方法的比较，特别是基于Transformer的方法或其他最新的GNN变体。  
+- 复杂场景测试：添加极端天气条件下的测试结果（例如，大雨、雪）以验证方法在挑战性真实世界场景中的鲁棒性。  
+- 考虑检测小物体或遮挡物体的结果。  
+- 在消融研究中，结果显示时间戳特征将性能降低到59.5%，而空间+速度+RCS为62.7%。提供更详细的解释这种性能降低的原因。这是否与雷达数据采集特性相关？更精细的时间戳处理方法能否解决这个问题？或者有必要将时间戳特征加入AGCL？  
+- 毫米波雷达和LiDAR之间存在一些差异。雷达数据表现出高稀疏性、高噪声和低分辨率，而LiDAR数据通常更密集且更精确。此外，所提出的AGCL专门针对雷达特定多模态特征（多普勒速度、RCS）进行优化，而LiDAR数据通常不提供多普勒速度信息。因此，在KITTI数据集（主要是LiDAR数据）验证的目的何在？两个数据集的实验结果能否支持论文的有效性？  
+
+结论：  
+- 简化结论部分的描述，适当扩展方法论局限性的讨论，并明确概述未来研究方向。  
+
+**附加问题：**  
+评估总结：Excellent（优秀）  
+如果论文被拒绝发表，作者应：准备重大修订并作为新论文重新提交至ITS Transactions  
+文本框：  
+组织：4  
+清晰度：3  
+长度：4  
+参考文献：4  
+正确性：3  
+重要性：4  
+原创性：3  
+附件：4  
+如果调查覆盖：3  
+贡献：4  
+论文的贡献是什么？  
+论文可以改进的一些方式是什么？请提供您认为作者遗漏的任何重要额外参考文献，这些应在论文中注明。  
+如果您建议额外参考文献，必须在提供的文本框中输入。所有建议必须包括完整的书目信息加上DOI。  
+如果您不建议任何参考文献，请输入N/A：N/A  
+
+请注意，有些审稿人可能附加了更多评论；请登录https://mc.manuscriptcentral.com/t-its下载它们。  
+
+**编辑评论：**  
+编辑  
+致作者的评论：  
+三位审稿人推荐对本文进行重大修订。通常收到的评论会导致拒绝推荐，因为要求改进实验/模拟工作、对方法论及其独特性的重大澄清，以及整篇论文的各种改进。尽管如此，在我阅读论文后，我发现它很有趣，虽然实现审稿人评论可能需要比正常“重大修订”更长的时间，但我认为一旦作者处理了这些评论，论文将更强并对IEEE Tr. ITS有趣。因此，按照审稿人的建议，推荐为重大修订。
+
+---
+
+### **需要修改的内容总结**
+
+所有审稿人（R1、R2、R3）和编辑一致推荐“重大修订”（Major Revision），认为论文潜力可发表，但需大幅改进。编辑强调，这可能需要较长时间，但值得努力。提交修订稿时，必须附上“对审稿人评论的逐点回应”（response to reviewers），并在90天内完成，否则视为新投稿。以下按主题分类总结关键修改点（标注审稿人来源，避免遗漏）。这些点覆盖方法论（原创性和细节）、实验（比较和分析）、写作（组织和清晰度）等核心问题。
+
+#### **1. 方法论改进（原创性、设计选择和细节澄清）**
+   - **区分新颖性与现有工作**（R1, R3, R2）： 
+     - 明确区分AGCL与现有方法（如FGL、GAT、DGCNN、DGM）的差异，特别是wij权重的独特之处和AGCL对雷达多模态特征（Doppler velocity, RCS）的优势。解释如何解决DGCNN的动态k-NN不稳定性。避免公式冗长，精简类似现有组件（如Eq. 5-6的邻域加权平均），并增加引用。
+     - 证明M（Mahalanobis距离）的有效性：在复杂数据集上验证其捕捉非线性/多模态分布的能力（R1）。讨论k-NN/E0构建的局限（如小k导致错失连接），并实验验证稀疏约束对全局信息的负面影响（R2）。
+     - 澄清子图构建方法（R2）：在“Proposed Method” E部分详细说明（如随机点去除或其他）。
+     - 讨论传感器差异处理（R2, R3）：解释为什么雷达和LiDAR初始特征f处理不同，但后续相同；考虑差异化处理。R3质疑KITTI（LiDAR为主）验证的必要性——需证明两个数据集结果支持论文的有效性，或调整焦点。
+     - 优化细节（R3, R1）：分析Mahalanobis学习过程的收敛属性，以及参数λ（正则化）、η（步长）、α、k的影响。澄清AGCL模块与GNN训练的联合优化方式。报告wij对特征尺度敏感性的预处理/归一化（R1）。讨论L2平滑对异常值的敏感性。
+   - **创新性提升**（R2, R1）： 
+     - 证明AGCL优于其他加权图方法（如Transformer、动态边剪枝）。R2称缺乏“突出创新”，需更多理论/实验支持。
+   - **时间戳特征处理**（R3）：解释为什么添加时间戳导致性能下降（从62.7%降至59.5%），是否与雷达数据特性相关。探讨是否需更精细处理或加入AGCL。
+
+#### **2. 实验改进（比较、分析和鲁棒性）**
+   - **增加比较基线**（R2, R3, R1）： 
+     - 替换/补充过时基线如Point-GNN（5年前），与近期SOTA方法比较（如最新GNN变体、Transformer-based雷达点云方法、RadarGNN之外的模型）。在KITTI leaderboard上提升排名（R2）。R3强调雷达特定方法和极端天气测试。
+     - 细粒度分析：按场景/困难案例（如小物体、遮挡物体）分解结果（R1, R3）。解释LiDAR小收益原因（R1）。
+   - **参数和性能分析**（R1, R2, R3）： 
+     - 报告未提及超参数（k、半径、λ、η、子图大小、T/K迭代、α）的影响，并可视化（如曲线图）（R2, R3）。
+     - 添加计算开销：FPS、端到端延迟、AGCL离线/在线阶段额外开销（R1）。
+     - 消融研究扩展（R3）：验证稀疏约束对检测质量的影响（R2，如丢失关键点）。添加极端天气（雨、雪）测试以证明鲁棒性（R3）。
+   - **数据集验证**（R3）：证明RadarScenes和KITTI结果的一致性，支持AGCL的通用性。
+
+#### **3. 写作与组织改进（清晰度、长度和引用）**
+   - **精简冗余**（R2, R3, 编辑）： 
+     - 引言和相关工作部分冗长/重复，精简整合（R2）。结论部分简化，添加方法局限性和未来方向讨论（R3）。
+     - 整体：减少公式数量，聚焦尖锐贡献（R1）。编辑强调需重大澄清方法论独特性和实验改进。
+   - **时态和格式一致性**（R2）： 
+     - 统一引言时态（过去时为主）。公式后加标点，“where”前无空格。
+   - **引用更新**（R2, R3）： 
+     - 增加近期文献：雷达点云处理（Transformer、最新GNN）、动态图方法（DGCNN、DGM）。避免频繁引用过时Point-GNN。
+   - **清晰度提升**（R1, R2, R3）：所有审稿人评分3-4，需更好组织、引用和解释设计选择。
+
+#### **总体建议**
+- **优先级**：方法论原创性（所有审稿人核心担忧）和实验比较（R2/R3重点）最重要，可能需新实验/模拟支持。R1评分原创性3/5，R3优秀但需细节。
+- **回应策略**：在修订中逐点回应每个评论，添加新图表/表格支持。目标长度10页（含简介）。如果子图构建等有附件评论，请登录系统查看。
+- **潜在风险**：R1警告“即使重大修订，也不能保证接受”，所以需彻底改进。编辑看好潜力，视作机会。
+
+如果您需要更详细的回应模板、特定部分的进一步解释，或帮助起草回应信，请随时告知！
+
+
+
+**改进重点与对应方案**
+
+- 全局线性度量局限：在RadarGNN_V2/src/gnnradarobjectdetection/graph_learning.py (line 6)仅用全局PSD M。建议：1) 在同文件增加“分簇度量/低秩+核化”选项（混合M或RBF核），并与原M对照消融；2) 在graph_constructor/graph.py (line 32)支持多尺度图（k-NN+r-邻域并集、温度衰减），再做“固定k vs 动态半径 vs 动态重连(DGCNN式)”对比，体现AGCL改进。
+- 归一化与权重稳定性：虽然graph_constructor/graph.py (line 223)已有基于RadarScenes统计的归一化，但未贯穿。补充：1) 在构图前统一标准化所有输入特征（空间、速度、RCS、时间）并记录统计；2) 权重exp(-d)改为带温度参数和截断/剪裁；3) 在论文中明确预处理流程与数值范围。
+- L2平滑对离群敏感：在损失中引入Huber/Charbonnier替换||fi-fj||^2，并加离群点裁剪；提供与L2的表格对比。
+- 创新性与与FGL区别：在论文方法部分明确“AGCL = 度量自适应(含多模态特征) + 自适应邻接 + radar特定不变性”三点；增设对照：FGL原式、GAT/Edge-ATT、DGCNN动态kNN、Transformer（RadarFormer类）和动态边剪/增强，展示AGCL独有增益。
+- k/半径/λ/η/T/K/子图大小缺失：在附录或方法表中列出所有超参+搜索范围+最终值，并开源默认config。
+- 场景/难例分析：按场景密度/类别（轿车、卡车、行人、静止 vs 运动）细分mAP；挡遮、长距离、低RCS小目标单独列表。
+- 雷达 vs LiDAR 差异：给出两种数据的特性表；在KITTI只作为“跨模态泛化”附加实验，并解释为何增益小；可补充在雷达特征被置零的消融，说明AGCL针对多模态特征才有效。
+- 复杂天气/鲁棒性：在RadarScenes或自建合成噪声上做大雨/雪/多径噪声测试；报告鲁棒性曲线。
+- 速度与开销：补充FPS、端到端延迟、AGCL offline/online额外耗时与参数量；给出不同k/半径下的复杂度和推理时延。
+- 结论与写作：精简引言重复，统一时态；结论增加局限（全局度量、动态k风险、稀疏风险）和未来工作（非线性度量、事件级自适应、跨天气鲁棒）。
+
+**代码落地方案（不改动当前文件，仅建议）**
+
+- 在graph_constructor/graph.py (line 32)支持“多尺度邻接”和“动态重连”模式，保存为可选config；在build中加入“自适应k上限”和“密度感知半径”。
+- 在graph_learning.py (line 12)增加非线性/分簇度量求解接口（例如核化+正则、Mixture of Metrics），并暴露λ、步长η、迭代T到配置。
+- 在特征归一化处（graph.py (line 223)）迁移到预处理入口，并保存统计到configurations/...yml，训练/推理保持一致。
+- 在损失定义处（查看RadarGNN_V2/src/gnnradarobjectdetection/gnn中的图卷积/训练脚本）新增稳健平滑项选项（Huber/Charbonnier），并可按类别加权。
+- 增加日志与可重复脚本：训练/评估脚本打印全部超参；在evaluate.py加入耗时与FPS统计；保存邻接稀疏度、平均度。
+- 可视化与检查：保存不同k/半径下的邻接图、度分布，以支撑“不会漏连或过连”的论证。
+
+**实验计划（结合现有目录实验记录）**
+
+- 复现实验：在RadarScenes、KITTI用当前默认AGCL，记录基线mAP/FPS并锁定随机种子。
+- 超参网格：k∈{8,16,24}，半径∈{1.0,1.5,2.0}，λ∈{1e-3,1e-2,1e-1}，η∈{1e-3,1e-2}，T∈{1,3,5}；汇总敏感度曲线。
+- 对照方法：Point-GNN、DGCNN式动态边、GAT、Transformer/DETR型雷达方法（至少1个），以及FGL原式。标准化训练轮次与数据增强一致。
+- 模态/特征消融：空间-only、空间+速度、空间+速度+RCS、+时间戳（解释降分原因，结合采样同步问题），+非线性度量。
+- 场景与气候：使用RadarScenes标签的雨/雪/夜间子集；若无真实，可加噪模拟（速度扰动、高斯点噪、掉点率），报告鲁棒性。
+- 小目标/遮挡：专门统计<1.5m目标、IOU低可见度样本的mAP。
+- 速度与资源：在A6000上报告训练/推理每帧时长、显存；列出offline图学习耗时与在线开销。
+
+**论文修改路线**
+
+- 方法部分重排：先给整体框架→突出自适应度量+多模态融合→再提动态邻接与稳健平滑；与FGL/GAT/DGCNN/Transformer对比表。
+- 实验部分：增加上面列出的对照、消融、鲁棒性及效率；在正文放关键表格，附录放超参与更多曲线。
+- 讨论与结论：写出局限、适用场景、未来工作（非线性度量、事件级自适应、在线更新、跨模态融合）。
+
+**建议的执行顺序**
+
+1. 整理现有日志（Point-GNN、RadarGNN_V*等）形成基线表。
+2. 完善特征归一化和可配置超参，再跑敏感度与效率测试。
+3. 引入非线性/分簇度量与多尺度邻接，实现消融。
+4. 增加SOTA对照与困难场景实验。
+5. 重写方法和实验部分，逐条响应评审意见，提交major revision。

@@ -3,9 +3,14 @@
 import os
 import time
 import argparse
+import json
 
 import numpy as np
-import tensorflow as tf
+import tensorflow.compat.v1 as tf
+tf.disable_v2_behavior()
+
+# 然后你的代码继续使用 tf.Session 和 tf.Variable
+sess = tf.Session()  # 继续使用 tf.Session()
 
 from dataset.kitti_dataset import KittiDataset
 from models.graph_gen import get_graph_generate_fn
@@ -15,6 +20,35 @@ from models.box_encoding import get_box_decoding_fn, get_box_encoding_fn, \
 from models import preprocess
 from util.config_util import load_config, load_train_config
 from util.summary_util import write_summary_scale
+from util.feature_utils import build_graph_features
+
+
+def _to_serializable(value):
+    """Convert numpy/tensorflow scalars or arrays to JSON-serializable values."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, (np.ndarray, list, tuple)):
+        return np.asarray(value).tolist()
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return value
+
+
+def save_eval_results(eval_dir, checkpoint_path, step, dataset_split_file,
+                      metrics):
+    """Append evaluation metrics to a JSONL file for long-term tracking."""
+    os.makedirs(eval_dir, exist_ok=True)
+    payload = {
+        'timestamp': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime()),
+        'checkpoint_path': checkpoint_path,
+        'step': int(step),
+        'dataset_split_file': dataset_split_file,
+        'metrics': {k: _to_serializable(v) for k, v in metrics.items()}
+    }
+    output_path = os.path.join(eval_dir, 'eval_results.jsonl')
+    with open(output_path, 'a', encoding='utf-8') as fp:
+        fp.write(json.dumps(payload, ensure_ascii=False) + '\n')
 
 parser = argparse.ArgumentParser(description='Repeated evaluation of PointGNN.')
 parser.add_argument('eval_config_path', type=str,
@@ -42,13 +76,15 @@ while not os.path.isfile(config_path):
 config = load_config(config_path)
 if 'eval' in config:
     config = config['eval']
+
 dataset = KittiDataset(
     os.path.join(DATASET_DIR, 'image/training/image_2'),
     os.path.join(DATASET_DIR, 'velodyne/training/velodyne/'),
     os.path.join(DATASET_DIR, 'calib/training/calib/'),
     os.path.join(DATASET_DIR, 'labels/training/label_2'),
     DATASET_SPLIT_FILE,
-    num_classes=config['num_classes'])
+    num_classes=config['num_classes']
+)
 NUM_CLASSES = dataset.num_classes
 
 if 'NUM_TEST_SAMPLE' not in eval_config:
@@ -70,26 +106,45 @@ def fetch_data(frame_idx):
         config['downsample_by_voxel_size'])
     box_label_list = dataset.get_label(frame_idx)
     cam_rgb_points, box_label_list = aug_fn(cam_rgb_points, box_label_list)
-    graph_generate_fn= get_graph_generate_fn(config['graph_gen_method'])
-    (vertex_coord_list, keypoint_indices_list, edges_list) = graph_generate_fn(
-        cam_rgb_points.xyz, **config['graph_gen_kwargs'])
-    if config['input_features'] == 'irgb':
+    graph_generate_fn = get_graph_generate_fn(config['graph_gen_method'])
+    if hasattr(cam_rgb_points, 'attr'):
+        reflectance = cam_rgb_points.attr[:, [0]]
+        points_attr = build_graph_features(
+            cam_rgb_points.xyz.astype(np.float32),
+            reflectance
+        )
+    else:
+        points_attr = None
+    (vertex_coord_list, keypoint_indices_list, edges_list, edges_weight_list) = graph_generate_fn(
+        cam_rgb_points.xyz, points_attr=points_attr, **config['graph_gen_kwargs'])
+    feature_mode = config['input_features']
+    if feature_mode == 'irgb':
         input_v = cam_rgb_points.attr
-    elif config['input_features'] == '0rgb':
-        input_v = np.hstack([np.zeros((cam_rgb_points.attr.shape[0], 1)),
-            cam_rgb_points.attr[:, 1:]])
-    elif config['input_features'] == '0000':
+    elif feature_mode == '0rgb':
+        input_v = np.hstack([
+            np.zeros((cam_rgb_points.attr.shape[0], 1)),
+            cam_rgb_points.attr[:, 1:]
+        ])
+    elif feature_mode == '0000':
         input_v = np.zeros_like(cam_rgb_points.attr)
-    elif config['input_features'] == 'i000':
-        input_v = np.hstack([cam_rgb_points.attr[:, [0]],
-            np.zeros((cam_rgb_points.attr.shape[0], 3))])
-    elif config['input_features'] == 'i':
+    elif feature_mode == 'i000':
+        input_v = np.hstack([
+            cam_rgb_points.attr[:, [0]],
+            np.zeros((cam_rgb_points.attr.shape[0], 3))
+        ])
+    elif feature_mode == 'i':
         input_v = cam_rgb_points.attr[:, [0]]
-    elif config['input_features'] == '0':
+    elif feature_mode == '0':
         input_v = np.zeros((cam_rgb_points.attr.shape[0], 1))
-    last_layer_graph_level = config['model_kwargs'][
-        'layer_configs'][-1]['graph_level']
+    elif feature_mode == 'xyzr':
+        reflectance = cam_rgb_points.attr[:, [0]]
+        input_v = np.hstack([cam_rgb_points.xyz, reflectance])
+    else:
+        raise ValueError('Unsupported input_features %s' % feature_mode)
+    
+    last_layer_graph_level = config['model_kwargs']['layer_configs'][-1]['graph_level']
     last_layer_points_xyz = vertex_coord_list[last_layer_graph_level+1]
+    
     if config['label_method'] == 'yaw':
         (cls_labels, boxes_3d, valid_boxes, label_map) =\
             dataset.assign_classaware_label_to_points(box_label_list,
@@ -105,7 +160,7 @@ def fetch_data(frame_idx):
                 last_layer_points_xyz,  expend_factor=(1.0, 1.0, 1.0))
     encoded_boxes = box_encoding_fn(
         cls_labels, last_layer_points_xyz, boxes_3d, label_map)
-    # reducing memory usage by casting to 32bits
+    
     input_v = input_v.astype(np.float32)
     vertex_coord_list = [p.astype(np.float32) for p in vertex_coord_list]
     keypoint_indices_list = [e.astype(np.int32) for e in keypoint_indices_list]
@@ -113,28 +168,29 @@ def fetch_data(frame_idx):
     cls_labels = cls_labels.astype(np.int32)
     encoded_boxes = encoded_boxes.astype(np.float32)
     valid_boxes = valid_boxes.astype(np.float32)
+    
     return(input_v, vertex_coord_list, keypoint_indices_list, edges_list,
-        cls_labels, encoded_boxes, valid_boxes)
+        edges_weight_list, cls_labels, encoded_boxes, valid_boxes)
 
 # model =======================================================================
-if config['input_features'] == 'irgb':
+feature_mode = config['input_features']
+if feature_mode == 'irgb':
     t_initial_vertex_features = tf.placeholder(
         dtype=tf.float32, shape=[None, 4])
-elif config['input_features'] == 'rgb':
+elif feature_mode == 'rgb':
     t_initial_vertex_features = tf.placeholder(
         dtype=tf.float32, shape=[None, 3])
-elif config['input_features'] == '0000':
+elif feature_mode in ['0000', 'i000']:
     t_initial_vertex_features = tf.placeholder(
         dtype=tf.float32, shape=[None, 4])
-elif config['input_features'] == 'i000':
+elif feature_mode in ['i', '0']:
+    t_initial_vertex_features = tf.placeholder(
+        dtype=tf.float32, shape=[None, 1])
+elif feature_mode == 'xyzr':
     t_initial_vertex_features = tf.placeholder(
         dtype=tf.float32, shape=[None, 4])
-elif config['input_features'] == 'i':
-    t_initial_vertex_features = tf.placeholder(
-        dtype=tf.float32, shape=[None, 1])
-elif config['input_features'] == '0':
-    t_initial_vertex_features = tf.placeholder(
-        dtype=tf.float32, shape=[None, 1])
+else:
+    raise ValueError('Unsupported input_features %s' % feature_mode)
 
 t_vertex_coord_list = [tf.placeholder(dtype=tf.float32, shape=[None, 3])]
 for _ in range(len(config['graph_gen_kwargs']['level_configs'])):
@@ -142,9 +198,10 @@ for _ in range(len(config['graph_gen_kwargs']['level_configs'])):
         tf.placeholder(dtype=tf.float32, shape=[None, 3]))
 
 t_edges_list = []
+t_edges_weight_list = []  # 传入边权重列表
 for _ in range(len(config['graph_gen_kwargs']['level_configs'])):
-    t_edges_list.append(
-        tf.placeholder(dtype=tf.int32, shape=[None, 2]))
+    t_edges_list.append(tf.placeholder(dtype=tf.int32, shape=[None, 2]))
+    t_edges_weight_list.append(tf.placeholder(dtype=tf.float32, shape=[None]))  # 新增边权重
 
 t_keypoint_indices_list = []
 for _ in range(len(config['graph_gen_kwargs']['level_configs'])):
@@ -162,7 +219,7 @@ model = get_model(config['model_name'])(num_classes=NUM_CLASSES,
     box_encoding_len=BOX_ENCODING_LEN, mode='eval', **config['model_kwargs'])
 t_logits, t_pred_box = model.predict(
     t_initial_vertex_features, t_vertex_coord_list, t_keypoint_indices_list,
-    t_edges_list,
+    t_edges_list, t_edges_weight_list,  # 传入边权重
     t_is_training)
 t_probs = model.postprocess(t_logits)
 t_predictions = tf.argmax(t_probs, axis=1, output_type=tf.int32)
@@ -174,23 +231,25 @@ t_reg_loss = t_loss_dict['reg_loss']
 t_classwise_loc_loss = t_loss_dict['classwise_loc_loss']
 t_total_loss = t_cls_loss + t_loc_loss + t_reg_loss
 
+# metrics
 t_classwise_loc_loss_update_ops = {}
 for class_idx in range(NUM_CLASSES):
     for bi in range(BOX_ENCODING_LEN):
-        classwise_loc_loss_ind =t_classwise_loc_loss[class_idx][bi]
-        t_mean_loss, t_mean_loss_op = tf.metrics.mean(
+        classwise_loc_loss_ind = t_classwise_loc_loss[class_idx][bi]
+        _, t_mean_loss_op = tf.metrics.mean(
             classwise_loc_loss_ind,
-            name=('loc_loss_cls_%d_box_%d'%(class_idx, bi)))
+            name=('loc_loss_cls_%d_box_%d' % (class_idx, bi)))
         t_classwise_loc_loss_update_ops[
-            ('loc_loss_cls_%d_box_%d'%(class_idx, bi))] = t_mean_loss_op
-    classwise_loc_loss =t_classwise_loc_loss[class_idx]
-    t_mean_loss, t_mean_loss_op = tf.metrics.mean(
-        classwise_loc_loss,
-        name=('loc_loss_cls_%d'%class_idx))
-    t_classwise_loc_loss_update_ops[
-        ('loc_loss_cls_%d'%class_idx)] = t_mean_loss_op
+            ('loc_loss_cls_%d_box_%d' % (class_idx, bi))] = t_mean_loss_op
 
-# metrics
+    classwise_loc_loss = tf.reduce_sum(t_classwise_loc_loss[class_idx])
+    _, t_mean_loss_op = tf.metrics.mean(
+        classwise_loc_loss,
+        name=('loc_loss_cls_%d' % class_idx))
+    t_classwise_loc_loss_update_ops[
+        ('loc_loss_cls_%d' % class_idx)] = t_mean_loss_op
+
+# recall
 t_recall_update_ops = {}
 for class_idx in range(NUM_CLASSES):
     t_recall, t_recall_update_op = tf.metrics.recall(
@@ -198,6 +257,11 @@ for class_idx in range(NUM_CLASSES):
         tf.equal(t_predictions, tf.constant(class_idx, tf.int32)),
         name=('recall_%d'%class_idx))
     t_recall_update_ops[('recall_%d'%class_idx)] = t_recall_update_op
+
+# 同上对于 precision 和 mAP 等指标的处理，不变...
+# 省略其余内容，保持原样，继续进行模型评估
+
+
 
 t_precision_update_ops = {}
 for class_idx in range(NUM_CLASSES):
@@ -240,9 +304,10 @@ metrics_update_ops.update(t_recall_update_ops)
 metrics_update_ops.update(t_precision_update_ops)
 metrics_update_ops.update(t_mAP_update_ops)
 metrics_update_ops.update(t_classwise_loc_loss_update_ops)
+metric_names = list(metrics_update_ops.keys())
 
 # optimizers ================================================================
-global_step = tf.Variable(0, dtype=tf.int32, trainable=False)
+global_step = tf.Variable(0, dtype=tf.int32, trainable=False, name='Variable_2')
 fetches = {
     'step': global_step,
     'predictions': t_predictions,
@@ -307,7 +372,7 @@ def eval_once(graph, gpu_options, saver, checkpoint_path):
         start_time = time.time()
         for frame_idx in range(NUM_TEST_SAMPLE):
             (input_v, vertex_coord_list, keypoint_indices_list, edges_list,
-            cls_labels, encoded_boxes, valid_boxes)\
+            edges_weight_list, cls_labels, encoded_boxes, valid_boxes)\
                 = data_provider.provide(frame_idx)
             feed_dict = {
                 t_initial_vertex_features: input_v,
@@ -317,6 +382,7 @@ def eval_once(graph, gpu_options, saver, checkpoint_path):
                 t_is_training: config['eval_is_training'],
             }
             feed_dict.update(dict(zip(t_edges_list, edges_list)))
+            feed_dict.update(dict(zip(t_edges_weight_list, edges_weight_list)))
             feed_dict.update(
                 dict(zip(t_keypoint_indices_list, keypoint_indices_list)))
             feed_dict.update(dict(zip(t_vertex_coord_list, vertex_coord_list)))
@@ -372,6 +438,14 @@ def eval_once(graph, gpu_options, saver, checkpoint_path):
         for key in metrics_update_ops:
             write_summary_scale(key, results[key], results['step'],
                 eval_config['eval_dir'])
+
+        metrics_to_save = {name: results[name] for name in metric_names}
+        save_eval_results(
+            eval_config['eval_dir'],
+            checkpoint_path,
+            previous_step,
+            DATASET_SPLIT_FILE,
+            metrics_to_save)
         return results['step']
 
 def eval_repeat():
